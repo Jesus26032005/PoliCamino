@@ -152,6 +152,35 @@ export default function App() {
   }, [])
   const mapaOffline = useEstadoMapaOffline()
 
+  // El mapa (MapLibre, ~1 MB de JS) se monta cuando la interfaz ya se pintó con sus
+  // tipografías y sus datos, y el navegador tiene un respiro: en celulares lentos,
+  // evaluarlo antes retrasaba el primer pintado de todo lo demás.
+  const [montarMapa, setMontarMapa] = useState(false)
+  const cargado = actual !== null // lugares cargados (o error que mostrar)
+  useEffect(() => {
+    if (montarMapa || !cargado) return
+    let vigente = true
+    let cancelar = () => {}
+    const montar = () => vigente && setMontarMapa(true)
+    const enRespiro = () => {
+      if ('requestIdleCallback' in window) {
+        const id = window.requestIdleCallback(montar, { timeout: 1000 })
+        cancelar = () => window.cancelIdleCallback(id)
+      } else {
+        const id = setTimeout(montar, 100) // Safari no tiene requestIdleCallback
+        cancelar = () => clearTimeout(id)
+      }
+    }
+    // Dos cuadros tras las fuentes: el segundo empieza cuando el primero ya se pintó.
+    void document.fonts.ready.then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => vigente && enRespiro())),
+    )
+    return () => {
+      vigente = false
+      cancelar()
+    }
+  }, [montarMapa, cargado])
+
   // Panel: pestaña activa y altura de la hoja inferior (solo móvil).
   const [pestana, setPestana] = useState<PestanaPanel>('lugares')
   const [hoja, setHoja] = useState<EstadoHoja>('medio')
@@ -587,7 +616,7 @@ export default function App() {
               )}
 
               {/* Móvil: atajos a escuelas (en escritorio están en la barra superior). */}
-              {!escritorio && atajos.length > 0 && (
+              {!escritorio && cargado && atajos.length > 0 && (
                 <nav
                   aria-label="Ir a una escuela"
                   className="desliza -mx-4 flex shrink-0 gap-2 px-4 pr-8"
@@ -609,89 +638,98 @@ export default function App() {
               {escritorio && cifras}
               {escritorio && buscador}
 
-              <div className="flex flex-col gap-2">
-                <p className="rotulo">Categorías · enciende las que quieras ver</p>
-                <FiltroCategorias
-                  conteo={conteo}
-                  apagadas={apagadas}
-                  onAlternar={alternarCategoria}
-                />
-              </div>
+              {/* Lo que depende de los lugares aparece cuando llegan, debajo de lo anterior:
+                  así no empuja nada que ya estaba en pantalla (sin saltos al cargar). */}
+              {cargado && (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <p className="rotulo">Categorías · enciende las que quieras ver</p>
+                    <FiltroCategorias
+                      conteo={conteo}
+                      apagadas={apagadas}
+                      onAlternar={alternarCategoria}
+                    />
+                  </div>
 
-              {(nEnchufes > 0 || nSilencio > 0 || nParadasChip > 0) && (
-                <div className="flex flex-wrap gap-2">
-                  {nParadasChip > 0 && (
-                    <ChipFiltro
-                      etiqueta="Paradas de trolebús y autobús"
-                      cantidad={nParadas}
-                      activo={verParadas}
-                      onClick={() => setVerParadas((v) => !v)}
-                    />
+                  {(nEnchufes > 0 || nSilencio > 0 || nParadasChip > 0) && (
+                    <div className="flex flex-wrap gap-2">
+                      {nParadasChip > 0 && (
+                        <ChipFiltro
+                          etiqueta="Paradas de trolebús y autobús"
+                          cantidad={nParadas}
+                          activo={verParadas}
+                          onClick={() => setVerParadas((v) => !v)}
+                        />
+                      )}
+                      {nEnchufes > 0 && (
+                        <ChipFiltro
+                          etiqueta="Con enchufes"
+                          cantidad={nEnchufes}
+                          activo={filtroServ.enchufes}
+                          onClick={() =>
+                            setFiltroServ((f) => ({ ...f, enchufes: !f.enchufes }))
+                          }
+                        />
+                      )}
+                      {nSilencio > 0 && (
+                        <ChipFiltro
+                          etiqueta="Silencioso"
+                          cantidad={nSilencio}
+                          activo={filtroServ.silencio}
+                          onClick={() =>
+                            setFiltroServ((f) => ({ ...f, silencio: !f.silencio }))
+                          }
+                        />
+                      )}
+                    </div>
                   )}
-                  {nEnchufes > 0 && (
-                    <ChipFiltro
-                      etiqueta="Con enchufes"
-                      cantidad={nEnchufes}
-                      activo={filtroServ.enchufes}
-                      onClick={() =>
-                        setFiltroServ((f) => ({ ...f, enchufes: !f.enchufes }))
-                      }
-                    />
-                  )}
-                  {nSilencio > 0 && (
-                    <ChipFiltro
-                      etiqueta="Silencioso"
-                      cantidad={nSilencio}
-                      activo={filtroServ.silencio}
-                      onClick={() =>
-                        setFiltroServ((f) => ({ ...f, silencio: !f.silencio }))
-                      }
-                    />
-                  )}
-                </div>
-              )}
 
-              {hayFiltros && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p role="status" className="text-small text-muted">
-                    Mostrando {visibles.length} de {lugares.length} lugares
+                  {hayFiltros && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p role="status" className="text-small text-muted">
+                        Mostrando {visibles.length} de {lugares.length} lugares
+                      </p>
+                      <Boton onClick={quitarFiltros} className="text-small">
+                        Mostrar todo
+                      </Boton>
+                    </div>
+                  )}
+
+                  <ListaLugares
+                    lugares={visibles}
+                    onElegir={mostrarLugar}
+                    referencias={referencias}
+                  />
+
+                  {/* En móvil las cifras van después de lo que más se usa (escuelas y categorías). */}
+                  {/* Móvil: las cifras en una sola línea, sin tarjetas. */}
+                  {!escritorio && (
+                    <p className="text-small text-muted">
+                      <strong className="font-semibold text-text">
+                        {lugares.length}
+                      </strong>{' '}
+                      lugares ·{' '}
+                      <strong className="font-semibold text-text">{nMetro}</strong>{' '}
+                      estaciones de Metro cerca ·{' '}
+                      <strong className="font-semibold text-text">
+                        {conteoDe('acceso')}
+                      </strong>{' '}
+                      accesos
+                    </p>
+                  )}
+
+                  <p className="mt-auto border-t border-border pt-3 text-mini leading-relaxed text-muted">
+                    {/* En móvil el aviso de «no oficial» ya está en la barra superior. */}
+                    {escritorio && <>{DISCLAIMER_TEXT} </>}Lugares tomados de
+                    OpenStreetMap, sin verificar en campo.
+                    {TEXTO_MAPA_OFFLINE[mapaOffline] && (
+                      <span role="status" className="mt-1 block">
+                        {TEXTO_MAPA_OFFLINE[mapaOffline]}
+                      </span>
+                    )}
                   </p>
-                  <Boton onClick={quitarFiltros} className="text-small">
-                    Mostrar todo
-                  </Boton>
-                </div>
+                </>
               )}
-
-              <ListaLugares
-                lugares={visibles}
-                onElegir={mostrarLugar}
-                referencias={referencias}
-              />
-
-              {/* En móvil las cifras van después de lo que más se usa (escuelas y categorías). */}
-              {/* Móvil: las cifras en una sola línea, sin tarjetas. */}
-              {!escritorio && (
-                <p className="text-small text-muted">
-                  <strong className="font-semibold text-text">{lugares.length}</strong>{' '}
-                  lugares · <strong className="font-semibold text-text">{nMetro}</strong>{' '}
-                  estaciones de Metro cerca ·{' '}
-                  <strong className="font-semibold text-text">
-                    {conteoDe('acceso')}
-                  </strong>{' '}
-                  accesos
-                </p>
-              )}
-
-              <p className="mt-auto border-t border-border pt-3 text-mini leading-relaxed text-muted">
-                {/* En móvil el aviso de «no oficial» ya está en la barra superior. */}
-                {escritorio && <>{DISCLAIMER_TEXT} </>}Lugares tomados de OpenStreetMap,
-                sin verificar en campo.
-                {TEXTO_MAPA_OFFLINE[mapaOffline] && (
-                  <span role="status" className="mt-1 block">
-                    {TEXTO_MAPA_OFFLINE[mapaOffline]}
-                  </span>
-                )}
-              </p>
             </>
           ))}
 
@@ -736,16 +774,18 @@ export default function App() {
             </p>
           }
         >
-          <Mapa
-            campus={campus}
-            limite={limite}
-            lugares={visibles}
-            seleccionado={seleccionado}
-            onSeleccionar={alSeleccionarEnMapa}
-            ubicacion={ubic.ubicacion}
-            ruta={rutaGeo}
-            obtenerRelleno={obtenerRelleno}
-          />
+          {montarMapa && (
+            <Mapa
+              campus={campus}
+              limite={limite}
+              lugares={visibles}
+              seleccionado={seleccionado}
+              onSeleccionar={alSeleccionarEnMapa}
+              ubicacion={ubic.ubicacion}
+              ruta={rutaGeo}
+              obtenerRelleno={obtenerRelleno}
+            />
+          )}
         </Suspense>
       </main>
     </div>

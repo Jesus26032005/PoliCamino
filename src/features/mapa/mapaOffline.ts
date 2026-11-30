@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import mapaBase from '../../data/mapa-base.json'
-import { RUTA_MAPA } from './estilo'
+import { urlMapa } from './rutaMapa'
 import { FuenteMapa } from './fuenteMapa'
 
 /**
@@ -14,7 +14,7 @@ import { FuenteMapa } from './fuenteMapa'
  */
 export const CACHE_MAPA = 'mapa-base'
 export const BYTES_MAPA = mapaBase.bytes
-const URL_MAPA = `${window.location.origin}${RUTA_MAPA}`
+const URL_MAPA = urlMapa(window.location.origin)
 
 async function leerCopia(): Promise<ArrayBuffer | null> {
   try {

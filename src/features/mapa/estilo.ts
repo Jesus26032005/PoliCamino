@@ -1,6 +1,6 @@
 import { layers, namedFlavor, type Flavor } from '@protomaps/basemaps'
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
-import mapaBase from '../../data/mapa-base.json'
+import { RUTA_MAPA, urlMapa } from './rutaMapa'
 
 /**
  * Estilo propio del mapa base.
@@ -33,8 +33,7 @@ const CAPAS_CON_SPRITE = new Set([
   'places_locality',
 ])
 
-/** Archivo del mapa base; la versión cambia la URL y renueva la copia sin conexión. */
-export const RUTA_MAPA = `/mapa/ipn.pmtiles?v=${mapaBase.build}`
+export { RUTA_MAPA }
 
 const ATRIBUCION =
   '<a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
@@ -179,7 +178,7 @@ export function crearEstilo({
     sources: {
       [FUENTE_BASE]: {
         type: 'vector',
-        url: `pmtiles://${origen}${RUTA_MAPA}`,
+        url: `pmtiles://${urlMapa(origen)}`,
         attribution: ATRIBUCION,
       },
     },

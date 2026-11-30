@@ -78,7 +78,7 @@ Alternativa: conectar el repositorio de GitHub en el panel de Cloudflare Pages
 
 ## Calidad
 
-- 147 pruebas (Vitest): búsqueda con los datos reales, validación y carga de datos de todos los campus,
+- 174 pruebas (Vitest): búsqueda con los datos reales, validación y carga de datos de todos los campus,
   importador de OSM, geometría, estilo y fuente del mapa base, rutas, datos en vivo con respuestas reales guardadas, caché, ocupación
   (reglas y Worker) y proxy del SSN.
 - Lighthouse 12 sobre el build de producción servido con la emulación local de Cloudflare Pages
@@ -86,25 +86,37 @@ Alternativa: conectar el repositorio de GitHub en el panel de Cloudflare Pages
 
 | Categoría                | Móvil | PC     |
 | ------------------------ | ----- | ------ |
-| Rendimiento              | 62    | 94     |
+| Rendimiento              | 70    | 99     |
 | Accesibilidad            | 100   | 100    |
-| Buenas prácticas         | 100   | 96\*   |
+| Buenas prácticas         | 100   | 100    |
 | SEO                      | 100   | 100    |
-| First Contentful Paint   | 2.6 s | 0.6 s  |
-| Largest Contentful Paint | 3.7 s | 0.8 s  |
-| Total Blocking Time      | 1.3 s | 0.18 s |
+| First Contentful Paint   | 2.0 s | 0.5 s  |
+| Largest Contentful Paint | 3.2 s | 0.9 s  |
+| Total Blocking Time      | 0.9 s | 0.05 s |
 | Cumulative Layout Shift  | 0.02  | 0.01   |
 
-\*En esa corrida el SSN no respondió y el proxy devolvió 502, que el navegador registra en consola.
+Medido el 2026-11-30. En la misma máquina, antes de los ajustes de rendimiento, el móvil daba 41
+(FCP 4.6 s, LCP 5.2 s, TBT 2.4 s): las cifras dependen del equipo, compáralas siempre en el mismo.
 
 El rendimiento en móvil lo limita MapLibre (dibujo WebGL con la CPU 4× más lenta que simula Lighthouse).
-Como referencia, el mapa de travesiaunam.com obtiene 55 en la misma prueba. El mapa se carga aparte del resto
-para que la interfaz aparezca antes (bundle inicial: 97 KB gzip).
+Como referencia, el mapa de travesiaunam.com obtiene 55 en la misma prueba. Para que la interfaz aparezca
+antes, el mapa se monta después: cuando la interfaz ya se pintó con sus tipografías y sus lugares, y el
+navegador tiene un respiro (`App.tsx`). El bundle inicial no incluye ni MapLibre ni el estilo del mapa.
 
 **Peso de la primera visita.** Cloudflare Pages no responde rangos, así que la primera vez se descarga el
 mapa base completo (4.6 MB) y luego queda guardado para siempre y sin conexión. Si se sirve el PMTiles desde
 un lugar con rangos (por ejemplo un bucket de Cloudflare R2), la app lo detecta sola y pide solo las
-teselas que ve (unos cientos de KB al abrir).
+teselas que ve (unos cientos de KB al abrir). Para usar R2:
+
+1. Crea un bucket (`npx wrangler r2 bucket create rutapoli-mapa`), sube `public/mapa/ipn.pmtiles`
+   (`npx wrangler r2 object put rutapoli-mapa/ipn.pmtiles --file public/mapa/ipn.pmtiles --remote`) y
+   dale un dominio público en el panel de Cloudflare.
+2. En la política CORS del bucket permite el origen del sitio, el método `GET`, el encabezado `Range` y
+   expón `Content-Range`, `Content-Length` y `ETag`.
+3. Pon `VITE_URL_MAPA=https://<dominio-del-bucket>/ipn.pmtiles` en `.env.production.local`.
+4. Agrega ese dominio a `connect-src` en `public/_headers` y vuelve a publicar.
+
+Cada vez que regeneres el PMTiles, súbelo de nuevo: la URL lleva la versión de `src/data/mapa-base.json`.
 
 ## Datos, fuentes y licencias
 
