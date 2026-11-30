@@ -7,7 +7,7 @@ import {
   normalizar,
   ocultarCategorias,
 } from './busqueda'
-import { validarLugares } from './lugares'
+import { esParada, validarLugares } from './lugares'
 
 const lugares = validarLugares(datos)
 const indice = crearIndice(lugares)
@@ -86,5 +86,18 @@ describe('ocultarCategorias', () => {
   it('con todas apagadas no queda nada', () => {
     const todas = new Set(lugares.map((l) => l.categoria))
     expect(ocultarCategorias(lugares, todas)).toEqual([])
+  })
+})
+
+describe('paradas en la búsqueda', () => {
+  it('a igual coincidencia, una parada queda después de lo demás', () => {
+    const r = buscar(indice, 'politecnico', 20)
+    const iParada = r.findIndex(esParada)
+    const iOtro = r.findIndex((l) => !esParada(l))
+    expect(iOtro).toBeGreaterThanOrEqual(0)
+    if (iParada >= 0) expect(iOtro).toBeLessThan(iParada)
+  })
+  it('las paradas se siguen encontrando si se buscan', () => {
+    expect(buscar(indice, 'parada').some(esParada)).toBe(true)
   })
 })

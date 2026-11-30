@@ -4,6 +4,9 @@ import { cajaDeGeometria, dentroDeLimites } from './geo'
 import {
   cargarLimite,
   cargarLugares,
+  esMetro,
+  esParada,
+  referenciasDeRepetidos,
   etiquetaMapa,
   lugaresAGeoJSON,
   MAX_ETIQUETA,
@@ -53,9 +56,9 @@ describe('lugaresAGeoJSON', () => {
     expect(lugaresAGeoJSON([conSigla]).features[0].properties.etiqueta).toBe('ESCOM')
   })
   it('acorta nombres largos para el mapa', () => {
-    expect(etiquetaMapa({ nombre: 'Acceso cerca de «Unidad Pemex / ESIA Zacatenco»' })).toBe(
-      'Acceso',
-    )
+    expect(
+      etiquetaMapa({ nombre: 'Acceso cerca de «Unidad Pemex / ESIA Zacatenco»' }),
+    ).toBe('Acceso')
     const largo = etiquetaMapa({
       nombre: 'Biblioteca Nacional de Ciencia y Tecnología "Víctor Bravo Ahuja"',
     })
@@ -124,5 +127,34 @@ describe('siglas clave por campus', () => {
   it('un id de un campus no aparece en el otro', async () => {
     const a = new Set((await cargarLugares('zacatenco')).map((l) => l.id))
     for (const l of await cargarLugares('santo-tomas')) expect(a.has(l.id)).toBe(false)
+  })
+})
+
+describe('esMetro y esParada', () => {
+  it('distinguen estaciones del Metro de paradas (Zacatenco)', async () => {
+    const ls = await cargarLugares('zacatenco')
+    expect(ls.filter(esMetro).length).toBeGreaterThan(0)
+    expect(ls.filter(esParada).length).toBeGreaterThan(0)
+    expect(ls.some((l) => esMetro(l) && esParada(l))).toBe(false)
+    // «Metro Politécnico» es estación; nunca se oculta como parada.
+    expect(ls.find((l) => l.nombre === 'Metro Politécnico')).toSatisfy(esMetro)
+  })
+})
+
+describe('referenciasDeRepetidos', () => {
+  it('distingue los «Edificio 1» de Zacatenco por la escuela más cercana', async () => {
+    const ls = await cargarLugares('zacatenco')
+    const refs = referenciasDeRepetidos(ls)
+    const edif1 = ls.filter((l) => l.nombre === 'Edificio 1').map((l) => refs.get(l.id))
+    expect(edif1).toHaveLength(2)
+    expect(new Set(edif1).size).toBe(2)
+    for (const r of edif1) expect(r).toMatch(/^cerca de [A-Z]/)
+  })
+  it('no marca nombres únicos ni paradas', async () => {
+    const ls = await cargarLugares('zacatenco')
+    const refs = referenciasDeRepetidos(ls)
+    const escom = ls.find((l) => l.alias?.includes('ESCOM'))!
+    expect(refs.has(escom.id)).toBe(false)
+    expect(ls.filter(esParada).some((l) => refs.has(l.id))).toBe(false)
   })
 })

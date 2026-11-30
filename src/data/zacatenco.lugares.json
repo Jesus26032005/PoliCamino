@@ -600,7 +600,7 @@
     "id": "osm-w293808382",
     "campusId": "zacatenco",
     "nombre": "Centro de Nanociencias y Micro y Macrotecnologías",
-    "categoria": "otro",
+    "categoria": "laboratorio",
     "coordenadas": [19.498867, -99.141425],
     "fuente": "OpenStreetMap way/293808382 (ODbL), consultado 2026-11-14",
     "verificado": false,
@@ -623,7 +623,7 @@
     "id": "osm-w293808377",
     "campusId": "zacatenco",
     "nombre": "Ciclopista",
-    "categoria": "otro",
+    "categoria": "deporte",
     "coordenadas": [19.501181, -99.140107],
     "fuente": "OpenStreetMap way/293808377 (ODbL), consultado 2026-11-14",
     "verificado": false,
@@ -706,17 +706,6 @@
     "fuente": "OpenStreetMap way/1355849196 (ODbL), consultado 2026-11-14",
     "verificado": false,
     "osmId": "way/1355849196",
-    "actualizado": "2026-11-14"
-  },
-  {
-    "id": "osm-w293808383",
-    "campusId": "zacatenco",
-    "nombre": "Edicios de Tecnopoli",
-    "categoria": "otro",
-    "coordenadas": [19.498613, -99.141809],
-    "fuente": "OpenStreetMap way/293808383 (ODbL), consultado 2026-11-14",
-    "verificado": false,
-    "osmId": "way/293808383",
     "actualizado": "2026-11-14"
   },
   {
@@ -882,6 +871,17 @@
     "fuente": "OpenStreetMap way/293805608 (ODbL), consultado 2026-11-14",
     "verificado": false,
     "osmId": "way/293805608",
+    "actualizado": "2026-11-14"
+  },
+  {
+    "id": "osm-w293808383",
+    "campusId": "zacatenco",
+    "nombre": "Edificios de Tecnopoli",
+    "categoria": "otro",
+    "coordenadas": [19.498613, -99.141809],
+    "fuente": "OpenStreetMap way/293808383 (ODbL), consultado 2026-11-14; nombre corregido (en OSM: «Edicios de Tecnopoli»)",
+    "verificado": false,
+    "osmId": "way/293808383",
     "actualizado": "2026-11-14"
   },
   {

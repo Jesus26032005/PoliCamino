@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import type { CampusId, Lugar } from '../src/lib/tipos.ts'
 import { CAMPUS_OSM } from './campus-osm.ts'
-import { aliasPara, clasificar, type TagsOSM } from './clasificar.ts'
+import { aliasPara, clasificar, corregir, type TagsOSM } from './clasificar.ts'
 import { anillosDePoligono, geometriaGeoJSON, type ElementoPoligono } from './poligono.ts'
 import {
   construirAccesosYTransporte,
@@ -126,7 +126,7 @@ async function main() {
     }
     const alias = aliasPara(nombre)
     if (alias) lugar.alias = alias
-    lugares.push(lugar)
+    lugares.push(corregir(lugar))
   }
   lugares.push(
     ...construirAccesosYTransporte(puertas, transporte, anillos, hoy, campusId),

@@ -23,6 +23,8 @@ type Props = {
    * en vez de al campo: en móvil usa todo el ancho y los nombres largos no se apilan.
    */
   listaAncha?: boolean
+  /** Para nombres repetidos: id → «cerca de ESIME». */
+  referencias?: ReadonlyMap<string, string>
 }
 
 /** Buscador con lista de resultados (patrón ARIA "combobox con listbox"). */
@@ -37,6 +39,7 @@ export function Buscador({
   flotante = false,
   idEntrada,
   listaAncha = false,
+  referencias,
 }: Props) {
   const id = useId()
   const entradaId = idEntrada ?? `${id}-entrada`
@@ -132,6 +135,7 @@ export function Buscador({
                 <span className="text-small text-muted">
                   {INFO_CATEGORIA[l.categoria].etiqueta}
                   {l.alias ? ` · ${l.alias.join(', ')}` : ''}
+                  {referencias?.has(l.id) ? ` · ${referencias.get(l.id)}` : ''}
                 </span>
               </li>
             ))}

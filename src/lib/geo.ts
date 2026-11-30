@@ -1,4 +1,4 @@
-import type { LatLng } from './tipos'
+import type { LatLng } from './tipos.ts'
 
 /** ¿El punto cae dentro de la caja [suroeste, noreste], con holgura opcional en grados? */
 export function dentroDeLimites(
@@ -23,4 +23,12 @@ export function cajaDeGeometria(g: Geometria): [number, number, number, number] 
   const lngs = puntos.map((p) => p[0])
   const lats = puntos.map((p) => p[1])
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]
+}
+
+/** Distancia en metros entre dos puntos cercanos (aproximación plana, escala de campus). */
+export function distanciaM(a: LatLng, b: LatLng): number {
+  const m = 111_320
+  const dy = (a[0] - b[0]) * m
+  const dx = (a[1] - b[1]) * m * Math.cos((a[0] * Math.PI) / 180)
+  return Math.hypot(dx, dy)
 }

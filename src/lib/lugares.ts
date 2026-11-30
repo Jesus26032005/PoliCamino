@@ -1,5 +1,48 @@
+import { distanciaM } from './geo.ts'
 import { aplicarServicios } from './servicios.ts'
 import { CATEGORIAS, type CampusId, type Lugar } from './tipos.ts'
+
+/** Estación del Metro (hay paraderos de autobús que también se llaman «Metro …»). */
+export const esMetro = (l: Lugar) =>
+  l.categoria === 'transporte' && (l.descripcion ?? '').startsWith('Estación del Metro')
+
+/**
+ * Parada de trolebús o autobús. Son muchas (en Zacatenco, un tercio de los lugares) y
+ * tapan las escuelas, así que el mapa las oculta hasta que se piden.
+ */
+export const esParada = (l: Lugar) =>
+  l.categoria === 'transporte' && (l.descripcion ?? '').startsWith('Parada ')
+
+/**
+ * Hay nombres que se repiten en un mismo campus (en Zacatenco hay dos «Edificio 1», a
+ * 1.4 km uno del otro) y así no se sabe cuál es cuál. Para esos lugares devuelve
+ * id → «cerca de ESIME», con la escuela con siglas más cercana. Sale de las coordenadas:
+ * no quiere decir que el edificio sea de esa escuela.
+ */
+export function referenciasDeRepetidos(lugares: Lugar[]): Map<string, string> {
+  // Las paradas repetidas son la misma parada en ambos sentidos de la calle: se omiten.
+  const porNombre = new Map<string, Lugar[]>()
+  for (const l of lugares) {
+    if (esParada(l)) continue
+    porNombre.set(l.nombre, [...(porNombre.get(l.nombre) ?? []), l])
+  }
+  const conSiglas = lugares.filter((l) => l.categoria === 'escuela' && l.alias?.length)
+  const refs = new Map<string, string>()
+  for (const grupo of porNombre.values()) {
+    if (grupo.length < 2) continue
+    for (const l of grupo) {
+      let mejor: Lugar | null = null
+      let dMejor = Infinity
+      for (const e of conSiglas) {
+        if (e.id === l.id) continue
+        const d = distanciaM(l.coordenadas, e.coordenadas)
+        if (d < dMejor) [mejor, dMejor] = [e, d]
+      }
+      if (mejor) refs.set(l.id, `cerca de ${mejor.alias![0]}`)
+    }
+  }
+  return refs
+}
 
 /** Devuelve la lista de problemas de un lugar (vacía si es válido). */
 export function validarLugar(x: unknown): string[] {

@@ -1,4 +1,5 @@
 import { INFO_CATEGORIA } from './categorias'
+import { esParada } from './lugares'
 import type { Categoria, Lugar } from './tipos'
 
 /** Minúsculas, sin acentos ni signos: "Cafetería #2" -> "cafeteria 2". */
@@ -18,6 +19,8 @@ type Entrada = {
   palabras: string[]
   alias: string[]
   categoria: string
+  /** Las paradas pesan menos: con la misma coincidencia, primero lo demás. */
+  peso: number
 }
 
 export type IndiceBusqueda = Entrada[]
@@ -31,6 +34,7 @@ export function crearIndice(lugares: Lugar[]): IndiceBusqueda {
       palabras: nombre.split(' '),
       alias: (lugar.alias ?? []).map(normalizar),
       categoria: normalizar(INFO_CATEGORIA[lugar.categoria].etiqueta),
+      peso: esParada(lugar) ? 0.8 : 1,
     }
   })
 }
@@ -67,7 +71,8 @@ export function buscar(indice: IndiceBusqueda, consulta: string, limite = 8): Lu
       }
       total += p
     }
-    if (total) resultados.push({ lugar: e.lugar, puntos: total, nombre: e.nombre })
+    if (total)
+      resultados.push({ lugar: e.lugar, puntos: total * e.peso, nombre: e.nombre })
   }
   resultados.sort(
     (a, b) =>

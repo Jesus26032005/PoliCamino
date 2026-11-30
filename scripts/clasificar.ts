@@ -107,3 +107,46 @@ const ALIAS: [RegExp, string[]][] = [
 export function aliasPara(nombre: string): string[] | undefined {
   return ALIAS.find(([re]) => re.test(nombre))?.[1]
 }
+
+/**
+ * Correcciones a mano por id de OSM, para lo que el clasificador no puede adivinar:
+ * faltas de ortografía en el nombre y categorías claras que caían en "otro". Lo ideal
+ * es corregir también OpenStreetMap; mientras, esto sobrevive a cada importación.
+ * Solo entra lo que no es una suposición (lo dudoso se queda como está).
+ */
+export const CORRECCIONES: Record<string, { nombre?: string; categoria?: Categoria }> = {
+  // Zacatenco
+  'way/293808383': { nombre: 'Edificios de Tecnopoli', categoria: 'otro' },
+  'way/293808377': { categoria: 'deporte' }, // Ciclopista
+  'way/293808382': { categoria: 'laboratorio' }, // Centro de Nanociencias…
+  // Santo Tomás
+  'way/1509647328': { nombre: 'Gimnasio El Carrillón', categoria: 'deporte' },
+  'way/1509647306': { categoria: 'deporte' }, // Aula de Montañismo
+  'way/1189226506': { nombre: 'Enfermería' },
+  'way/1275412327': { nombre: 'Histología', categoria: 'escuela' },
+  'way/371516747': { nombre: 'Botánica y Zoología', categoria: 'escuela' },
+  'way/1312945094': { categoria: 'servicio' }, // Becas y Seguro Social
+  'way/1276179906': { categoria: 'laboratorio' }, // Bioterio
+  // Departamentos de la ENCB (edificios académicos)
+  'way/371516733': { categoria: 'escuela' }, // Biofísica
+  'way/371516737': { categoria: 'escuela' }, // Bioquímica
+  'way/1312945100': { categoria: 'escuela' }, // Botánica
+  'way/371516749': { categoria: 'escuela' }, // Microbiología
+  'way/1565696516': { categoria: 'escuela' }, // Parasitología
+  'way/1275412328': { categoria: 'escuela' }, // Química
+}
+
+/** Aplica `CORRECCIONES` a un lugar importado; si cambia el nombre, lo dice en la fuente. */
+export function corregir<
+  L extends { osmId?: string; nombre: string; categoria: Categoria; fuente?: string },
+>(l: L): L {
+  const c = l.osmId ? CORRECCIONES[l.osmId] : undefined
+  if (!c) return l
+  const r = { ...l }
+  if (c.categoria) r.categoria = c.categoria
+  if (c.nombre && c.nombre !== l.nombre) {
+    r.nombre = c.nombre
+    r.fuente = `${l.fuente ?? 'OpenStreetMap'}; nombre corregido (en OSM: «${l.nombre}»)`
+  }
+  return r
+}

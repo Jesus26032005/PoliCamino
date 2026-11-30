@@ -4,6 +4,7 @@ import { Buscador } from './components/Buscador'
 import { ChipFiltro } from './components/ChipFiltro'
 import { Cifra } from './components/Cifra'
 import { FiltroCategorias } from './components/FiltroCategorias'
+import { ListaLugares } from './components/ListaLugares'
 import { Icono } from './components/Icono'
 import { NoticeBanner } from './components/NoticeBanner'
 import { Panel, type EstadoHoja } from './components/Panel'
@@ -32,7 +33,14 @@ import { APP_NAME, DISCLAIMER_TEXT } from './lib/config'
 import { busquedaCon, leerCampusDeUrl, leerLugarDeUrl } from './lib/enlaces'
 import { categoriaAqi, descripcionClima } from './lib/envivo'
 import { dentroDeLimites } from './lib/geo'
-import { cargarLimite, cargarLugares, type LimiteGeoJSON } from './lib/lugares'
+import {
+  cargarLimite,
+  cargarLugares,
+  esMetro,
+  esParada,
+  referenciasDeRepetidos,
+  type LimiteGeoJSON,
+} from './lib/lugares'
 import { esEscritorioAhora, useEsAngosta, useEsEscritorio } from './lib/pantalla'
 import { formatearDistancia, formatearDuracion, rutaAGeoJSON } from './lib/ruta'
 import {
@@ -117,6 +125,8 @@ export default function App() {
     enchufes: false,
     silencio: false,
   })
+  // Las paradas de trolebús y autobús se ocultan hasta que se piden (tapan las escuelas).
+  const [verParadas, setVerParadas] = useState(false)
   const ubic = useUbicacion()
   const enVivo = useEnVivo(campus.centro)
   const escritorio = useEsEscritorio()
@@ -171,9 +181,13 @@ export default function App() {
   )
 
   const indice = useMemo(() => crearIndice(lugares), [lugares])
+  const referencias = useMemo(() => referenciasDeRepetidos(lugares), [lugares])
   const visibles = useMemo(
-    () => filtrarPorServicios(ocultarCategorias(lugares, apagadas), filtroServ),
-    [lugares, apagadas, filtroServ],
+    () =>
+      filtrarPorServicios(ocultarCategorias(lugares, apagadas), filtroServ).filter(
+        (l) => verParadas || !esParada(l),
+      ),
+    [lugares, apagadas, filtroServ, verParadas],
   )
   const hayFiltros = apagadas.size > 0 || filtroServ.enchufes || filtroServ.silencio
   const quitarFiltros = () => {
@@ -182,6 +196,9 @@ export default function App() {
   }
   const nEnchufes = useMemo(() => lugares.filter(tieneEnchufes).length, [lugares])
   const nSilencio = useMemo(() => lugares.filter(esSilencioso).length, [lugares])
+  const nParadas = useMemo(() => lugares.filter(esParada).length, [lugares])
+  // El interruptor de paradas solo tiene sentido con Transporte encendido.
+  const nParadasChip = apagadas.has('transporte') ? 0 : nParadas
   const seleccionado = lugares.find((l) => l.id === seleccionadoId) ?? null
 
   const conteo = useMemo(() => {
@@ -254,6 +271,7 @@ export default function App() {
     setCampusId(id)
     setSeleccionadoId(null)
     quitarFiltros()
+    setVerParadas(false)
     setOrigen(null)
     setDestino(null)
     setPestana('lugares')
@@ -283,6 +301,7 @@ export default function App() {
   function alElegirDeBuscador(l: Lugar) {
     // Si el filtro ocultaba ese lugar, se quita para que se vea en el mapa.
     if (hayFiltros && !visibles.some((v) => v.id === l.id)) quitarFiltros()
+    if (esParada(l)) setVerParadas(true)
     mostrarLugar(l.id)
   }
 
@@ -341,11 +360,7 @@ export default function App() {
   }, [seleccionadoId, elegir])
 
   const conteoDe = (c: Categoria) => conteo.get(c) ?? 0
-  // Solo estaciones del Metro (hay paraderos de autobús que también se llaman "Metro …").
-  const nMetro = useMemo(
-    () => lugares.filter((l) => l.descripcion?.startsWith('Estación del Metro')).length,
-    [lugares],
-  )
+  const nMetro = useMemo(() => lugares.filter(esMetro).length, [lugares])
   // Accesos rápidos a escuelas con siglas de uso común (barra en escritorio, panel en móvil).
   const atajos = useMemo(
     () => lugares.filter((l) => l.categoria === 'escuela' && l.alias?.length).slice(0, 8),
@@ -367,6 +382,7 @@ export default function App() {
       key={campusId}
       indice={indice}
       onElegir={alElegirDeBuscador}
+      referencias={referencias}
       enLinea={escritorio}
       flotante={!escritorio}
       listaAncha={!escritorio}
@@ -378,7 +394,6 @@ export default function App() {
 
   return (
     <div className="app relative h-full overflow-hidden" data-hoja={hoja}>
-
       {/* Barra superior flotante */}
       <header className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-center gap-2 *:pointer-events-auto desk:inset-x-3.5 desk:top-3.5 desk:gap-2.5">
         {/* Primer elemento con Tab: salta la barra y el panel hasta el buscador. */}
@@ -395,9 +410,7 @@ export default function App() {
           <span className="flex size-9 items-center justify-center rounded-control bg-primary text-on-primary">
             <Icono nombre="ruta" tam={20} />
           </span>
-          <h1 className="font-display text-body font-bold tracking-tight">
-            {APP_NAME}
-          </h1>
+          <h1 className="font-display text-body font-bold tracking-tight">{APP_NAME}</h1>
         </div>
 
         {escritorio ? (
@@ -408,7 +421,10 @@ export default function App() {
               onCambiar={cambiarCampus}
               className="flotante"
             />
-            <nav aria-label="Ir a una escuela" className="desliza flex min-w-0 flex-1 gap-2 pr-8">
+            <nav
+              aria-label="Ir a una escuela"
+              className="desliza flex min-w-0 flex-1 gap-2 pr-8"
+            >
               {atajos.map((l) => (
                 <Boton
                   key={l.id}
@@ -580,8 +596,16 @@ export default function App() {
                 />
               </div>
 
-              {(nEnchufes > 0 || nSilencio > 0) && (
+              {(nEnchufes > 0 || nSilencio > 0 || nParadasChip > 0) && (
                 <div className="flex flex-wrap gap-2">
+                  {nParadasChip > 0 && (
+                    <ChipFiltro
+                      etiqueta="Paradas de trolebús y autobús"
+                      cantidad={nParadas}
+                      activo={verParadas}
+                      onClick={() => setVerParadas((v) => !v)}
+                    />
+                  )}
                   {nEnchufes > 0 && (
                     <ChipFiltro
                       etiqueta="Con enchufes"
@@ -616,14 +640,22 @@ export default function App() {
                 </div>
               )}
 
+              <ListaLugares
+                lugares={visibles}
+                onElegir={mostrarLugar}
+                referencias={referencias}
+              />
+
               {/* En móvil las cifras van después de lo que más se usa (escuelas y categorías). */}
               {/* Móvil: las cifras en una sola línea, sin tarjetas. */}
               {!escritorio && (
                 <p className="text-small text-muted">
-                  <strong className="font-semibold text-text">{lugares.length}</strong> lugares ·{' '}
-                  <strong className="font-semibold text-text">{nMetro}</strong> estaciones de
-                  Metro cerca ·{' '}
-                  <strong className="font-semibold text-text">{conteoDe('acceso')}</strong>{' '}
+                  <strong className="font-semibold text-text">{lugares.length}</strong>{' '}
+                  lugares · <strong className="font-semibold text-text">{nMetro}</strong>{' '}
+                  estaciones de Metro cerca ·{' '}
+                  <strong className="font-semibold text-text">
+                    {conteoDe('acceso')}
+                  </strong>{' '}
                   accesos
                 </p>
               )}

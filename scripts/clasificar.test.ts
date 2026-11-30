@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aliasPara, clasificar } from './clasificar.ts'
+import { aliasPara, clasificar, CORRECCIONES, corregir } from './clasificar.ts'
 
 describe('clasificar', () => {
   it('descarta elementos sin nombre, calles y paradas', () => {
@@ -67,5 +67,28 @@ describe('aliasPara', () => {
   })
   it('no inventa siglas', () => {
     expect(aliasPara('Cafetería 2')).toBeUndefined()
+  })
+})
+
+describe('corregir', () => {
+  const base = {
+    osmId: 'way/1509647328',
+    nombre: 'Gimasio El Carrillon',
+    categoria: 'otro' as const,
+    fuente: 'OpenStreetMap way/1509647328 (ODbL)',
+  }
+  it('corrige nombre y categoría, y deja constancia del nombre original', () => {
+    const r = corregir(base)
+    expect(r.nombre).toBe('Gimnasio El Carrillón')
+    expect(r.categoria).toBe('deporte')
+    expect(r.fuente).toContain('«Gimasio El Carrillon»')
+  })
+  it('no toca lo que no está en la tabla', () => {
+    const otro = { ...base, osmId: 'way/1' }
+    expect(corregir(otro)).toBe(otro)
+  })
+  it('cada corrección trae nombre o categoría', () => {
+    for (const c of Object.values(CORRECCIONES))
+      expect(c.nombre !== undefined || c.categoria !== undefined).toBe(true)
   })
 })
