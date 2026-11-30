@@ -32,6 +32,23 @@ export const opcionesPWA: Partial<VitePWAOptions> = {
     background_color: '#f6f5f2',
     theme_color: '#8a1c3c',
     categories: ['education', 'navigation'],
+    // Accesos directos al mantener presionado el ícono (Android) o en su menú (escritorio).
+    shortcuts: [
+      {
+        name: 'Cómo llegar',
+        short_name: 'Cómo llegar',
+        description: 'Metro, accesos y ruta a pie',
+        url: '/?pestana=llegar',
+        icons: [{ src: '/iconos/icono-192.png', sizes: '192x192', type: 'image/png' }],
+      },
+      {
+        name: 'Hoy en el campus',
+        short_name: 'Hoy',
+        description: 'Clima, calidad del aire y sismos recientes',
+        url: '/?pestana=hoy',
+        icons: [{ src: '/iconos/icono-192.png', sizes: '192x192', type: 'image/png' }],
+      },
+    ],
     icons: [
       {
         src: '/iconos/icono-192.png',

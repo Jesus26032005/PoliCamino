@@ -12,6 +12,7 @@ import { SelectorCampus } from './components/SelectorCampus'
 import { CAMPUS, CAMPUS_INICIAL, CAMPUS_LISTA, esCampusId } from './data/campus'
 import { TarjetaHoy } from './features/envivo/TarjetaHoy'
 import { useEnVivo } from './features/envivo/useEnVivo'
+import { useGuardados } from './features/lugares/useGuardados'
 import { AvisosPWA } from './features/pwa/AvisosPWA'
 import { DetalleLugar } from './features/lugares/DetalleLugar'
 import type { Relleno } from './features/mapa/Mapa'
@@ -30,7 +31,13 @@ import { useRuta } from './features/ruta/useRuta'
 import { MENSAJE_UBICACION, useUbicacion } from './features/ubicacion/useUbicacion'
 import { crearIndice, ocultarCategorias } from './lib/busqueda'
 import { APP_NAME, DISCLAIMER_TEXT } from './lib/config'
-import { busquedaCon, leerCampusDeUrl, leerLugarDeUrl } from './lib/enlaces'
+import {
+  busquedaCon,
+  leerCampusDeUrl,
+  leerLugarDeUrl,
+  leerPestanaDeUrl,
+} from './lib/enlaces'
+import { lugaresDe } from './lib/guardados'
 import { categoriaAqi, descripcionClima } from './lib/envivo'
 import { dentroDeLimites, distanciaALinea } from './lib/geo'
 import {
@@ -99,8 +106,9 @@ function escribirUrl(campusId: CampusId, lugarId: string | null) {
  * Píxeles del mapa que tapan la barra superior y el panel, según el tamaño de pantalla.
  * Deben acompañar a los tamaños de `.panel` en index.css.
  */
-function rellenoDelMapa(hoja: EstadoHoja): Relleno {
-  if (esEscritorioAhora()) return { top: 88, right: 16, bottom: 16, left: 430 }
+function rellenoDelMapa(hoja: EstadoHoja, plegado: boolean): Relleno {
+  if (esEscritorioAhora())
+    return { top: 88, right: 16, bottom: 16, left: plegado ? 16 : 430 }
   return {
     top: 100,
     right: 12,
@@ -182,13 +190,35 @@ export default function App() {
   }, [montarMapa, cargado])
 
   // Panel: pestaña activa y altura de la hoja inferior (solo móvil).
-  const [pestana, setPestana] = useState<PestanaPanel>('lugares')
-  const [hoja, setHoja] = useState<EstadoHoja>('medio')
-  const hojaRef = useRef(hoja)
+  // La pestaña inicial puede venir de un acceso directo del ícono (?pestana=hoy).
+  const [pestana, setPestana] = useState<PestanaPanel>(
+    () => leerPestanaDeUrl(window.location.search) ?? 'lugares',
+  )
   useEffect(() => {
-    hojaRef.current = hoja
+    // Se quita de la URL: no debe viajar en los enlaces que se compartan después.
+    const { pathname, search, hash } = window.location
+    if (leerPestanaDeUrl(search))
+      window.history.replaceState(
+        null,
+        '',
+        pathname + busquedaCon(search, { pestana: null }) + hash,
+      )
+  }, [])
+  const [hoja, setHoja] = useState<EstadoHoja>('medio')
+  // Escritorio: el panel lateral se puede plegar para ver el mapa completo.
+  const [plegado, setPlegado] = useState(false)
+  const relleno = useRef({ hoja, plegado })
+  useEffect(() => {
+    relleno.current = { hoja, plegado }
   })
-  const obtenerRelleno = useCallback(() => rellenoDelMapa(hojaRef.current), [])
+  const obtenerRelleno = useCallback(
+    () => rellenoDelMapa(relleno.current.hoja, relleno.current.plegado),
+    [],
+  )
+  const guardados = useGuardados()
+  const { anotarReciente } = guardados
+  // Lugar resaltado en el mapa al pasar el cursor por la lista (escritorio).
+  const [resaltadoId, setResaltadoId] = useState<string | null>(null)
 
   // Cómo llegar: origen, destino y ruta a pie.
   const [pestanaRuta, setPestanaRuta] = useState<PestanaRuta>('llegar')
@@ -261,8 +291,9 @@ export default function App() {
     (id: string | null) => {
       setSeleccionadoId(id)
       escribirUrl(campusId, id)
+      if (id) anotarReciente(id)
     },
-    [campusId],
+    [campusId, anotarReciente],
   )
 
   // Carga perezosa: solo se descargan los datos del campus que se está viendo.
@@ -339,11 +370,14 @@ export default function App() {
   function mostrarLugar(id: string) {
     setPestana('lugares')
     setHoja('medio')
+    setPlegado(false)
+    setResaltadoId(null)
     elegir(id)
   }
 
   function cambiarPestana(p: PestanaPanel) {
     setPestana(p)
+    setPlegado(false)
     setHoja((h) => (h === 'min' ? 'medio' : h))
   }
 
@@ -367,14 +401,34 @@ export default function App() {
   }
 
   /** En la ficha de un lugar (escritorio) el buscador no está: se vuelve a la lista. */
-  function irAlBuscador(e: React.MouseEvent) {
-    e.preventDefault()
+  function enfocarBuscador() {
     const enfocar = () => document.getElementById('buscador')?.focus()
     if (document.getElementById('buscador')) return enfocar()
     setPestana('lugares')
+    setPlegado(false)
     elegir(null)
     window.setTimeout(enfocar, 0)
   }
+  function irAlBuscador(e: React.MouseEvent) {
+    e.preventDefault()
+    enfocarBuscador()
+  }
+  // «/» lleva al buscador (como en muchos sitios), salvo si se está escribiendo.
+  const enfocarRef = useRef(enfocarBuscador)
+  useEffect(() => {
+    enfocarRef.current = enfocarBuscador
+  })
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      enfocarRef.current()
+    }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [])
 
   function usarMiUbicacion() {
     setOrigen('ubicacion')
@@ -417,6 +471,17 @@ export default function App() {
     () => lugares.filter((l) => l.categoria === 'escuela' && l.alias?.length).slice(0, 8),
     [lugares],
   )
+  const recientesLugares = useMemo(
+    () => lugaresDe(guardados.recientes, lugares),
+    [guardados.recientes, lugares],
+  )
+  const guardadosLugares = useMemo(
+    () => lugaresDe(guardados.guardados, lugares),
+    [guardados.guardados, lugares],
+  )
+  const resaltado = resaltadoId
+    ? (lugares.find((l) => l.id === resaltadoId) ?? null)
+    : null
   const clima = enVivo.clima.estado.fase === 'listo' ? enVivo.clima.estado.datos : null
   const aire = enVivo.aire.estado.fase === 'listo' ? enVivo.aire.estado.datos : null
 
@@ -438,13 +503,19 @@ export default function App() {
       flotante={!escritorio}
       listaAncha={!escritorio}
       idEntrada="buscador"
+      recientes={recientesLugares}
+      atajo={escritorio ? '/' : undefined}
       placeholder={escritorio ? undefined : angosta ? 'Buscar…' : 'Buscar lugar…'}
       className={escritorio ? '' : 'min-w-0 flex-1'}
     />
   )
 
   return (
-    <div className="app relative h-full overflow-hidden" data-hoja={hoja}>
+    <div
+      className="app relative h-full overflow-hidden"
+      data-hoja={hoja}
+      data-plegado={plegado || undefined}
+    >
       {/* Barra superior flotante */}
       <header className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-center gap-2 *:pointer-events-auto desk:inset-x-3.5 desk:top-3.5 desk:gap-2.5">
         {/* Primer elemento con Tab: salta la barra y el panel hasta el buscador. */}
@@ -582,6 +653,7 @@ export default function App() {
         onPestana={cambiarPestana}
         estado={hoja}
         onEstado={setHoja}
+        onPlegar={() => setPlegado(true)}
       >
         {pestana === 'lugares' &&
           (seleccionado ? (
@@ -590,6 +662,8 @@ export default function App() {
               lugar={seleccionado}
               onComoLlegar={() => comoLlegarA(seleccionado)}
               onVolver={() => elegir(null)}
+              guardado={guardados.guardados.includes(seleccionado.id)}
+              onGuardar={() => guardados.alternarGuardado(seleccionado.id)}
             />
           ) : (
             <>
@@ -642,6 +716,30 @@ export default function App() {
                   así no empuja nada que ya estaba en pantalla (sin saltos al cargar). */}
               {cargado && (
                 <>
+                  {guardadosLugares.length > 0 && (
+                    <section
+                      aria-labelledby="tus-guardados"
+                      className="flex flex-col gap-2"
+                    >
+                      <h3 id="tus-guardados" className="rotulo">
+                        Tus guardados
+                      </h3>
+                      <div className="flex flex-wrap gap-2">
+                        {guardadosLugares.map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            onClick={() => mostrarLugar(l.id)}
+                            className="inline-flex min-h-touch max-w-full items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-small font-medium"
+                          >
+                            <Icono nombre="estrellaLlena" tam={14} />
+                            <span className="truncate">{l.alias?.[0] ?? l.nombre}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
                   <div className="flex flex-col gap-2">
                     <p className="rotulo">Categorías · enciende las que quieras ver</p>
                     <FiltroCategorias
@@ -699,6 +797,7 @@ export default function App() {
                     lugares={visibles}
                     onElegir={mostrarLugar}
                     referencias={referencias}
+                    onResaltar={escritorio ? setResaltadoId : undefined}
                   />
 
                   {/* En móvil las cifras van después de lo que más se usa (escuelas y categorías). */}
@@ -765,6 +864,17 @@ export default function App() {
         )}
       </Panel>
 
+      {plegado && (
+        <Boton
+          variante="flotante"
+          onClick={() => setPlegado(false)}
+          className="absolute left-3.5 top-20 z-20 hidden gap-2 rounded-card desk:inline-flex"
+        >
+          <Icono nombre="panel" tam={20} />
+          Mostrar panel
+        </Boton>
+      )}
+
       {/* El mapa va al final del documento: con Tab se llega antes a la barra y al panel. */}
       <main className="absolute inset-0">
         <Suspense
@@ -783,6 +893,7 @@ export default function App() {
               onSeleccionar={alSeleccionarEnMapa}
               ubicacion={ubic.ubicacion}
               ruta={rutaGeo}
+              resaltado={resaltado}
               obtenerRelleno={obtenerRelleno}
             />
           )}

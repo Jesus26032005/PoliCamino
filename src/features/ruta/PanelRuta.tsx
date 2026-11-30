@@ -150,9 +150,18 @@ function Pasos({ pasos }: { pasos: Paso[] }) {
   if (pasos.length === 0) return null
   return (
     <section aria-labelledby="pasos-ruta" className="flex flex-col gap-2">
-      <h3 id="pasos-ruta" className="rotulo">
-        Indicaciones
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="pasos-ruta" className="rotulo">
+          Indicaciones
+        </h3>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="no-imprimir min-h-touch rounded-control px-2 text-small font-semibold text-primary underline"
+        >
+          Imprimir
+        </button>
+      </div>
       <ol className="flex flex-col divide-y divide-border rounded-control border border-border">
         {pasos.map((p, i) => (
           <li key={i} className="flex min-h-touch items-center gap-3 px-3 py-2">
@@ -170,7 +179,7 @@ function Pasos({ pasos }: { pasos: Paso[] }) {
   )
 }
 
-function ResultadoRuta({ estado }: { estado: EstadoRuta }) {
+function ResultadoRuta({ estado, trayecto }: { estado: EstadoRuta; trayecto: string }) {
   if (estado.fase === 'inactivo')
     return <p className="text-muted">Elige un origen y un destino para ver la ruta.</p>
   if (estado.fase === 'cargando') return <p role="status">Calculando ruta…</p>
@@ -182,6 +191,7 @@ function ResultadoRuta({ estado }: { estado: EstadoRuta }) {
     )
   return (
     <div className="flex flex-col gap-1">
+      <p className="solo-imprimir font-display text-title font-bold">{trayecto}</p>
       <p role="status" className="font-display text-title font-bold leading-tight">
         {formatearDistancia(estado.ruta.distanciaM)} ·{' '}
         {formatearDuracion(estado.ruta.duracionS)} a pie
@@ -272,7 +282,7 @@ export function PanelRuta(p: Props) {
       ) : (
         <div role="tabpanel" className="flex flex-col gap-3">
           <div className="flex flex-col gap-2">
-            <p className="text-small text-muted">Origen</p>
+            <p className="no-imprimir text-small text-muted">Origen</p>
             <Buscador
               key={`o-${giros}-${textoOrigen}`}
               indice={indice}
@@ -304,7 +314,7 @@ export function PanelRuta(p: Props) {
           </div>
 
           <div className="flex flex-col gap-2">
-            <p className="text-small text-muted">Destino</p>
+            <p className="no-imprimir text-small text-muted">Destino</p>
             <Buscador
               key={`d-${giros}-${p.destino?.nombre ?? ''}`}
               indice={indice}
@@ -316,7 +326,10 @@ export function PanelRuta(p: Props) {
             />
           </div>
 
-          <ResultadoRuta estado={p.estado} />
+          <ResultadoRuta
+            estado={p.estado}
+            trayecto={`Ruta a pie: de ${textoOrigen || 'tu ubicación'} a ${p.destino?.nombre ?? ''}`}
+          />
 
           <p className="text-small text-muted">
             Ruta calculada con OSRM (servidor de FOSSGIS) sobre datos de OpenStreetMap. Al

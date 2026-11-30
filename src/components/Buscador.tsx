@@ -25,6 +25,10 @@ type Props = {
   listaAncha?: boolean
   /** Para nombres repetidos: id → «cerca de ESIME». */
   referencias?: ReadonlyMap<string, string>
+  /** Se muestran al enfocar el campo vacío (lugares vistos hace poco). */
+  recientes?: Lugar[]
+  /** Tecla que lleva a este campo; se indica dentro de él mientras está vacío. */
+  atajo?: string
 }
 
 /** Buscador con lista de resultados (patrón ARIA "combobox con listbox"). */
@@ -40,6 +44,8 @@ export function Buscador({
   idEntrada,
   listaAncha = false,
   referencias,
+  recientes = [],
+  atajo,
 }: Props) {
   const id = useId()
   const entradaId = idEntrada ?? `${id}-entrada`
@@ -51,7 +57,9 @@ export function Buscador({
 
   const resultados = useMemo(() => buscar(indice, consulta), [indice, consulta])
   const hayTexto = consulta.trim() !== ''
-  const mostrar = abierto && hayTexto
+  // Con texto, los resultados; con el campo vacío, los recientes (si hay).
+  const opciones = hayTexto ? resultados : recientes
+  const mostrar = abierto && (hayTexto || recientes.length > 0)
 
   function elegir(lugar: Lugar) {
     onElegir(lugar)
@@ -64,13 +72,13 @@ export function Buscador({
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setAbierto(true)
-      setActivo((a) => Math.min(a + 1, resultados.length - 1))
+      setActivo((a) => Math.min(a + 1, opciones.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActivo((a) => Math.max(a - 1, 0))
-    } else if (e.key === 'Enter' && mostrar && resultados[activo]) {
+    } else if (e.key === 'Enter' && mostrar && opciones[activo]) {
       e.preventDefault()
-      elegir(resultados[activo])
+      elegir(opciones[activo])
     } else if (e.key === 'Escape') {
       setAbierto(false)
     }
@@ -81,33 +89,50 @@ export function Buscador({
       <label htmlFor={entradaId} className="sr-only">
         {etiqueta}
       </label>
-      <input
-        ref={entrada}
-        id={entradaId}
-        type="search"
-        role="combobox"
-        aria-expanded={mostrar}
-        aria-controls={listaId}
-        aria-autocomplete="list"
-        aria-activedescendant={
-          mostrar && resultados[activo] ? `${id}-op-${activo}` : undefined
-        }
-        autoComplete="off"
-        placeholder={placeholder}
-        value={consulta}
-        onChange={(e) => {
-          setConsulta(e.target.value)
-          setAbierto(true)
-          setActivo(0)
-        }}
-        onFocus={() => setAbierto(true)}
-        onKeyDown={alTeclear}
-        className={`w-full px-4 text-body text-text placeholder:text-muted ${
-          flotante
-            ? 'flotante h-touch rounded-card desk:h-control'
-            : 'min-h-touch rounded-control border border-border-strong bg-soft'
-        }`}
-      />
+      <div className={atajo ? 'relative' : 'contents'}>
+        <input
+          ref={entrada}
+          id={entradaId}
+          type="search"
+          role="combobox"
+          aria-expanded={mostrar}
+          aria-controls={listaId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            mostrar && opciones[activo] ? `${id}-op-${activo}` : undefined
+          }
+          autoComplete="off"
+          placeholder={placeholder}
+          value={consulta}
+          onChange={(e) => {
+            setConsulta(e.target.value)
+            setAbierto(true)
+            setActivo(0)
+          }}
+          onFocus={() => {
+            setAbierto(true)
+            setActivo(0)
+          }}
+          // Las opciones evitan el blur con onMouseDown, así que un clic en ellas sí cuenta.
+          onBlur={() => setAbierto(false)}
+          onKeyDown={alTeclear}
+          className={`w-full px-4 text-body text-text placeholder:text-muted ${
+            atajo ? 'pr-11' : ''
+          } ${
+            flotante
+              ? 'flotante h-touch rounded-card desk:h-control'
+              : 'min-h-touch rounded-control border border-border-strong bg-soft'
+          }`}
+        />
+        {atajo && !hayTexto && (
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-[6px] border border-border-strong px-1.5 font-sans text-mini text-muted"
+          >
+            {atajo}
+          </kbd>
+        )}
+      </div>
 
       {mostrar && (
         <div
@@ -117,8 +142,17 @@ export function Buscador({
               : 'absolute inset-x-0 top-full z-30 max-h-[60vh] overflow-y-auto shadow-flotante'
           }`}
         >
-          <ul id={listaId} role="listbox" aria-label="Resultados">
-            {resultados.map((l, i) => (
+          {!hayTexto && (
+            <p aria-hidden="true" className="rotulo px-4 pt-3 pb-1">
+              Vistos hace poco
+            </p>
+          )}
+          <ul
+            id={listaId}
+            role="listbox"
+            aria-label={hayTexto ? 'Resultados' : 'Vistos hace poco'}
+          >
+            {opciones.map((l, i) => (
               <li
                 key={l.id}
                 id={`${id}-op-${i}`}
@@ -140,7 +174,7 @@ export function Buscador({
               </li>
             ))}
           </ul>
-          {resultados.length === 0 && (
+          {hayTexto && resultados.length === 0 && (
             <p role="status" className="px-4 py-3 text-muted">
               Sin resultados para «{consulta.trim()}».
             </p>

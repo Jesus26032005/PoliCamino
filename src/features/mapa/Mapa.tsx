@@ -55,6 +55,17 @@ export type LimiteCampus = {
   geometry: Parameters<typeof cajaDeGeometria>[0]
 }
 const VACIO = { type: 'FeatureCollection', features: [] } as const
+const RESALTADO = 'lugar-resaltado'
+
+/** GeoJSON del aro de resaltado ([lng, lat]), o vacío. */
+const puntoResaltado = (l: Lugar | null) =>
+  l
+    ? {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Point', coordinates: [l.coordenadas[1], l.coordenadas[0]] },
+      }
+    : VACIO
 
 type Props = {
   campus: Campus
@@ -67,6 +78,8 @@ type Props = {
   ubicacion: Ubicacion | null
   /** Ruta a dibujar (línea + origen y destino) o null. */
   ruta: RutaGeoJSON | null
+  /** Lugar que se señala en la lista (aro en el mapa), o null. */
+  resaltado?: Lugar | null
   /** Espacio (px) que tapan la barra y el panel en cada borde, para encuadrar lo visible. */
   obtenerRelleno: () => Relleno
 }
@@ -152,6 +165,7 @@ function instalarCapas(
   limite: LimiteCampus | null,
   tresD: boolean,
   oscuro: boolean,
+  resaltado: Lugar | null,
 ) {
   registrarIconos(map)
   const primario = leerToken('--c-primary')
@@ -310,6 +324,21 @@ function instalarCapas(
       'symbol-sort-key': ordenIcono(seleccionadoId),
     },
   })
+
+  // Aro sobre el lugar que se señala en la lista (escritorio). Encima de todo y visible
+  // aunque el lugar esté dentro de un grupo.
+  map.addSource(RESALTADO, { type: 'geojson', data: puntoResaltado(resaltado) as never })
+  map.addLayer({
+    id: RESALTADO,
+    type: 'circle',
+    source: RESALTADO,
+    paint: {
+      'circle-radius': 20,
+      'circle-color': 'transparent',
+      'circle-stroke-color': primario,
+      'circle-stroke-width': 3,
+    },
+  })
 }
 
 export function Mapa({
@@ -320,6 +349,7 @@ export function Mapa({
   onSeleccionar,
   ubicacion,
   ruta,
+  resaltado = null,
   obtenerRelleno,
 }: Props) {
   const seleccionadoId = seleccionado?.id ?? null
@@ -340,6 +370,7 @@ export function Mapa({
     ruta,
     limite,
     obtenerRelleno,
+    resaltado,
   })
   useEffect(() => {
     ultimo.current = {
@@ -350,6 +381,7 @@ export function Mapa({
       ruta,
       limite,
       obtenerRelleno,
+      resaltado,
     }
   })
 
@@ -407,6 +439,7 @@ export function Mapa({
         u.limite,
         tresD.current,
         u.oscuro,
+        u.resaltado,
       )
     })
 
@@ -561,6 +594,12 @@ export function Mapa({
       map.off('idle', resaltar)
     }
   }, [seleccionado, seleccionadoId])
+
+  // Aro de resaltado desde la lista.
+  useEffect(() => {
+    const fuente = mapRef.current?.getSource(RESALTADO) as GeoJSONSource | undefined
+    fuente?.setData(puntoResaltado(resaltado) as never)
+  }, [resaltado])
 
   // Ruta: se actualiza la línea y se encuadra en la parte libre del mapa.
   useEffect(() => {

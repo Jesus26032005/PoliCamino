@@ -25,10 +25,18 @@ type Props = {
   onComoLlegar: () => void
   /** Vuelve a la lista de lugares del campus. */
   onVolver: () => void
+  guardado: boolean
+  onGuardar: () => void
 }
 
 /** Ficha de un lugar: solo muestra datos que existen, y dice si están sin verificar. */
-export function DetalleLugar({ lugar, onComoLlegar, onVolver }: Props) {
+export function DetalleLugar({
+  lugar,
+  onComoLlegar,
+  onVolver,
+  guardado,
+  onGuardar,
+}: Props) {
   const sugerencia = enlaceSugerencia(lugar, URL_REPOSITORIO)
   return (
     <>
@@ -71,7 +79,18 @@ export function DetalleLugar({ lugar, onComoLlegar, onVolver }: Props) {
           <Icono nombre="ruta" tam={20} />
           Cómo llegar aquí
         </Boton>
-        <CompartirLugar lugar={lugar} />
+        <div className="grid grid-cols-2 items-start gap-2">
+          <Boton
+            onClick={onGuardar}
+            aria-pressed={guardado}
+            className="w-full"
+            title={guardado ? 'Quitar de tus guardados' : 'Guardar en este dispositivo'}
+          >
+            <Icono nombre={guardado ? 'estrellaLlena' : 'estrella'} tam={18} />
+            {guardado ? 'Guardado' : 'Guardar'}
+          </Boton>
+          <CompartirLugar lugar={lugar} />
+        </div>
       </div>
 
       {API_OCUPACION && admiteOcupacion(lugar.categoria) && (

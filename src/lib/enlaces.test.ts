@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { busquedaCon, enlaceDeLugar, leerCampusDeUrl, leerLugarDeUrl } from './enlaces'
+import {
+  busquedaCon,
+  enlaceDeLugar,
+  leerCampusDeUrl,
+  leerLugarDeUrl,
+  leerPestanaDeUrl,
+} from './enlaces'
 
 describe('enlaces', () => {
   it('lee lugar y campus de la URL', () => {
@@ -24,5 +30,14 @@ describe('enlaces', () => {
       '?campus=santo-tomas',
     )
     expect(busquedaCon('?campus=x&lugar=a', { campus: 'y' })).toBe('?campus=y&lugar=a') // lugar intacto
+  })
+})
+
+describe('leerPestanaDeUrl', () => {
+  it('acepta solo pestañas que existen', () => {
+    expect(leerPestanaDeUrl('?pestana=llegar')).toBe('llegar')
+    expect(leerPestanaDeUrl('?pestana=hoy&campus=zacatenco')).toBe('hoy')
+    expect(leerPestanaDeUrl('?pestana=admin')).toBeNull()
+    expect(leerPestanaDeUrl('')).toBeNull()
   })
 })

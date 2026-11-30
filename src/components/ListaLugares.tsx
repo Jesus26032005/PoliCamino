@@ -7,13 +7,15 @@ type Props = {
   onElegir: (id: string) => void
   /** Para nombres repetidos: id → «cerca de ESIME». */
   referencias?: ReadonlyMap<string, string>
+  /** Escritorio: al pasar el cursor (o el foco) por un lugar, se resalta en el mapa. */
+  onResaltar?: (id: string | null) => void
 }
 
 /**
  * Lista de lugares agrupada por categoría, para llegar a ellos sin buscar ni tocar el
  * mapa. Cada grupo es un `<details>` cerrado: ocupa una línea hasta que se abre.
  */
-export function ListaLugares({ lugares, onElegir, referencias }: Props) {
+export function ListaLugares({ lugares, onElegir, referencias, onResaltar }: Props) {
   const grupos = CATEGORIAS.map((c) => ({
     c,
     ls: lugares
@@ -57,6 +59,10 @@ export function ListaLugares({ lugares, onElegir, referencias }: Props) {
                   <button
                     type="button"
                     onClick={() => onElegir(l.id)}
+                    onPointerEnter={onResaltar && (() => onResaltar(l.id))}
+                    onPointerLeave={onResaltar && (() => onResaltar(null))}
+                    onFocus={onResaltar && (() => onResaltar(l.id))}
+                    onBlur={onResaltar && (() => onResaltar(null))}
                     className="flex min-h-touch w-full flex-wrap items-center gap-x-1.5 px-3 py-1.5 pl-7 text-left text-small hover:bg-soft"
                   >
                     {l.nombre}

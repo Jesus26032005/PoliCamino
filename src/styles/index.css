@@ -133,6 +133,14 @@
       right: 0.875rem;
       top: 5rem;
     }
+    /* Panel plegado: el mapa ocupa todo y lo de arriba se recorre a la izquierda. */
+    .app[data-plegado] .panel {
+      display: none;
+    }
+    .app[data-plegado] .bajo-barra {
+      left: 0.875rem;
+      top: 8rem;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -223,4 +231,52 @@
   border-radius: 999px;
   background: var(--c-user);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-user) 30%, transparent);
+}
+
+/*
+ * Impresión: solo el contenido del panel (p. ej. las indicaciones de una ruta), en
+ * negro sobre blanco y sin el mapa, la barra ni los controles.
+ */
+.solo-imprimir {
+  display: none;
+}
+@media print {
+  .solo-imprimir {
+    display: block !important;
+  }
+  :root {
+    color-scheme: light;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .app {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .app > header,
+  .app > main,
+  .app > .bajo-barra,
+  .arrastre,
+  .no-imprimir,
+  #panel-contenido button,
+  #panel-contenido [role='tablist'],
+  #panel-contenido [role='search'] label + div,
+  #panel-contenido input {
+    display: none !important;
+  }
+  .panel,
+  .panel[data-estado] {
+    position: static !important;
+    width: auto !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+  }
+  #panel-contenido {
+    overflow: visible !important;
+    visibility: visible !important;
+  }
 }

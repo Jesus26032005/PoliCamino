@@ -10,6 +10,8 @@ type Props<T extends string> = {
   onPestana: (id: T) => void
   estado: EstadoHoja
   onEstado: (e: EstadoHoja) => void
+  /** Escritorio: oculta el panel para ver el mapa completo. */
+  onPlegar?: () => void
   children: ReactNode
 }
 
@@ -46,6 +48,7 @@ export function Panel<T extends string>({
   onPestana,
   estado,
   onEstado,
+  onPlegar,
   children,
 }: Props<T>) {
   const escritorio = useEsEscritorio()
@@ -173,6 +176,29 @@ export function Panel<T extends string>({
               {p.etiqueta}
             </button>
           ))}
+          {onPlegar && (
+            <button
+              type="button"
+              onClick={onPlegar}
+              aria-label="Ocultar panel"
+              title="Ocultar panel"
+              className="hidden min-h-touch shrink-0 items-center justify-center rounded-control px-2 text-muted hover:bg-soft desk:inline-flex"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width={20}
+                height={20}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 5h16v14H4z M9 5v14 M16 10l-2 2 2 2" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 

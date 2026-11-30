@@ -10,6 +10,8 @@ no usa su escudo ni su marca.
 - Cómo llegar: Metro, estaciones, paradas y accesos cercanos, y ruta a pie entre dos puntos.
 - Hoy en el campus: clima, calidad del aire y sismos recientes, con su fuente y hora.
 - Comparte un lugar con un enlace (`/?campus=…&lugar=…`).
+- Guarda tus lugares y ve los últimos que abriste (solo en tu dispositivo, no se envían a ningún lado).
+- Ruta a pie con indicaciones paso a paso, que te sigue mientras caminas y se puede imprimir.
 - Se instala como app y funciona sin conexión con lo que ya viste.
 
 Todo lo que viene de OpenStreetMap está marcado **sin verificar** hasta que alguien lo confirme en campo.
@@ -78,7 +80,7 @@ Alternativa: conectar el repositorio de GitHub en el panel de Cloudflare Pages
 
 ## Calidad
 
-- 174 pruebas (Vitest): búsqueda con los datos reales, validación y carga de datos de todos los campus,
+- 179 pruebas (Vitest): búsqueda con los datos reales, validación y carga de datos de todos los campus,
   importador de OSM, geometría, estilo y fuente del mapa base, rutas, datos en vivo con respuestas reales guardadas, caché, ocupación
   (reglas y Worker) y proxy del SSN.
 - Lighthouse 12 sobre el build de producción servido con la emulación local de Cloudflare Pages
