@@ -32,3 +32,31 @@ export function distanciaM(a: LatLng, b: LatLng): number {
   const dx = (a[1] - b[1]) * m * Math.cos((a[0] * Math.PI) / 180)
   return Math.hypot(dx, dy)
 }
+
+/**
+ * Distancia en metros de un punto a una línea (vértices [lng, lat], orden GeoJSON).
+ * Sirve para saber si alguien se salió de su ruta.
+ */
+export function distanciaALinea(p: LatLng, linea: [number, number][]): number {
+  if (linea.length === 0) return Infinity
+  // Plano local en metros alrededor del punto.
+  const m = 111_320
+  const kx = m * Math.cos((p[0] * Math.PI) / 180)
+  const xy = ([lng, lat]: [number, number]) => [(lng - p[1]) * kx, (lat - p[0]) * m]
+  let mejor = Infinity
+  for (let i = 0; i < linea.length; i++) {
+    const [ax, ay] = xy(linea[i])
+    if (i === linea.length - 1) {
+      mejor = Math.min(mejor, Math.hypot(ax, ay))
+      break
+    }
+    const [bx, by] = xy(linea[i + 1])
+    const dx = bx - ax
+    const dy = by - ay
+    const largo2 = dx * dx + dy * dy
+    // Proyección del punto (el origen del plano) sobre el segmento, acotada a sus extremos.
+    const t = largo2 === 0 ? 0 : Math.min(1, Math.max(0, -(ax * dx + ay * dy) / largo2))
+    mejor = Math.min(mejor, Math.hypot(ax + t * dx, ay + t * dy))
+  }
+  return mejor
+}

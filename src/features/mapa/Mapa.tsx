@@ -507,9 +507,21 @@ export function Mapa({
     if (!map) return
     if (map.getLayer('lugares-puntos')) {
       map.setLayoutProperty('lugares-puntos', 'icon-size', tamanoIcono(seleccionadoId))
-      map.setLayoutProperty('lugares-puntos', 'symbol-sort-key', ordenIcono(seleccionadoId))
-      map.setLayoutProperty('lugares-nombres', 'symbol-sort-key', ordenIcono(seleccionadoId))
-      map.setLayoutProperty('lugares-nombres', 'text-radial-offset', distanciaNombre(seleccionadoId))
+      map.setLayoutProperty(
+        'lugares-puntos',
+        'symbol-sort-key',
+        ordenIcono(seleccionadoId),
+      )
+      map.setLayoutProperty(
+        'lugares-nombres',
+        'symbol-sort-key',
+        ordenIcono(seleccionadoId),
+      )
+      map.setLayoutProperty(
+        'lugares-nombres',
+        'text-radial-offset',
+        distanciaNombre(seleccionadoId),
+      )
     }
     const fuenteSel = () => map.getSource(SELECCION) as GeoJSONSource | undefined
     fuenteSel()?.setData(VACIO as never)
@@ -569,26 +581,58 @@ export function Mapa({
     })
   }, [ruta])
 
-  // Punto azul de "¿Dónde estoy?". Solo si cae cerca del campus (el mapa no sale de ahí).
+  // Punto azul de "¿Dónde estoy?" con su círculo de precisión. Solo si cae cerca del
+  // campus (el mapa no sale de ahí). Se centra solo cuando la persona lo pidió.
   const marcadorUsuario = useRef<Marker | null>(null)
+  const circuloPrecision = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ubicacion) return
-    if (!dentroDeLimites(ubicacion.lat, ubicacion.lng, campus.limites, HOLGURA)) return
+    if (!dentroDeLimites(ubicacion.lat, ubicacion.lng, campus.limites, HOLGURA)) {
+      marcadorUsuario.current?.remove()
+      return
+    }
     if (!marcadorUsuario.current) {
+      // MapLibre ya posiciona el contenedor (absolute): de ahí se centra el círculo.
       const el = document.createElement('div')
-      el.className = 'punto-usuario'
-      el.setAttribute('role', 'img')
-      el.setAttribute('aria-label', 'Tu ubicación')
+      const circulo = document.createElement('div')
+      circulo.className = 'precision-usuario'
+      const punto = document.createElement('div')
+      punto.className = 'punto-usuario'
+      punto.setAttribute('role', 'img')
+      punto.setAttribute('aria-label', 'Tu ubicación')
+      el.append(circulo, punto)
+      circuloPrecision.current = circulo
       marcadorUsuario.current = new Marker({ element: el })
     }
     marcadorUsuario.current.setLngLat([ubicacion.lng, ubicacion.lat]).addTo(map)
-    map.easeTo({
-      center: [ubicacion.lng, ubicacion.lat],
-      zoom: Math.max(map.getZoom(), 17),
-      offset: centroLibre(ultimo.current.obtenerRelleno()),
-      duration: 600,
-    })
+
+    // Metros por píxel a esta latitud y zoom (teselas de 512 px en MapLibre).
+    const ajustarCirculo = () => {
+      const c = circuloPrecision.current
+      if (!c) return
+      const mPorPx =
+        (40_075_016.686 * Math.cos((ubicacion.lat * Math.PI) / 180)) /
+        (512 * 2 ** map.getZoom())
+      const diametro = (2 * ubicacion.precisionM) / mPorPx
+      // Si cabe en el punto no aporta; si es enorme, tapa el mapa y no ayuda.
+      const visible = diametro > 26 && ubicacion.precisionM <= 500
+      c.style.display = visible ? '' : 'none'
+      c.style.width = c.style.height = `${Math.min(diametro, 2000)}px`
+    }
+    ajustarCirculo()
+    map.on('zoom', ajustarCirculo)
+
+    if (ubicacion.centrar)
+      map.easeTo({
+        center: [ubicacion.lng, ubicacion.lat],
+        zoom: Math.max(map.getZoom(), 17),
+        offset: centroLibre(ultimo.current.obtenerRelleno()),
+        duration: 600,
+      })
+    return () => {
+      map.off('zoom', ajustarCirculo)
+    }
   }, [ubicacion, campus])
 
   return (

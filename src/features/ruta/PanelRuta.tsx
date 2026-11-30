@@ -2,7 +2,12 @@ import { useMemo, useState } from 'react'
 import { Boton } from '../../components/Boton'
 import { Buscador } from '../../components/Buscador'
 import { crearIndice } from '../../lib/busqueda'
-import { formatearDistancia, formatearDuracion } from '../../lib/ruta'
+import {
+  formatearDistancia,
+  formatearDuracion,
+  type Giro,
+  type Paso,
+} from '../../lib/ruta'
 import type { LatLng, Lugar } from '../../lib/tipos'
 import type { EstadoRuta } from './useRuta'
 
@@ -21,6 +26,8 @@ type Props = {
   estado: EstadoRuta
   /** Mensaje sobre la ubicación (permiso, búsqueda…); vacío si no hay. */
   mensajeUbicacion: string
+  /** La ubicación se está siguiendo mientras se camina la ruta. */
+  siguiendo: boolean
   onUsarUbicacion: () => void
   onVerLugar: (id: string) => void
 }
@@ -47,9 +54,7 @@ function Pestanas({ pestana, onPestana }: Pick<Props, 'pestana' | 'onPestana'>) 
           aria-selected={pestana === id}
           onClick={() => onPestana(id)}
           className={`min-h-touch flex-1 whitespace-nowrap rounded-control px-2 text-small ${
-            pestana === id
-              ? 'bg-ink font-semibold text-on-ink'
-              : 'font-medium text-muted'
+            pestana === id ? 'bg-ink font-semibold text-on-ink' : 'font-medium text-muted'
           }`}
         >
           {texto}
@@ -103,6 +108,68 @@ function Grupo({
   )
 }
 
+/** Ángulo de la flecha de cada giro (0 = hacia arriba, sentido horario). */
+const ANGULO: Partial<Record<Giro, number>> = {
+  derecho: 0,
+  'ligera-derecha': 45,
+  derecha: 90,
+  'cerrada-derecha': 135,
+  'vuelta-u': 180,
+  'cerrada-izquierda': -135,
+  izquierda: -90,
+  'ligera-izquierda': -45,
+}
+
+function IconoGiro({ giro }: { giro: Giro }) {
+  const trazo =
+    giro === 'llegada'
+      ? 'M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z M12 9.5v.01' // marcador
+      : giro === 'salida'
+        ? 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' // punto de partida
+        : giro === 'glorieta'
+          ? 'M12 7a5 5 0 1 0 5 5 M17 7v5h-5'
+          : 'M12 20V5 M6 11l6-6 6 6' // flecha, se gira según ANGULO
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-5 shrink-0 text-primary"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ transform: `rotate(${ANGULO[giro] ?? 0}deg)` }}
+    >
+      <path d={trazo} />
+    </svg>
+  )
+}
+
+function Pasos({ pasos }: { pasos: Paso[] }) {
+  if (pasos.length === 0) return null
+  return (
+    <section aria-labelledby="pasos-ruta" className="flex flex-col gap-2">
+      <h3 id="pasos-ruta" className="rotulo">
+        Indicaciones
+      </h3>
+      <ol className="flex flex-col divide-y divide-border rounded-control border border-border">
+        {pasos.map((p, i) => (
+          <li key={i} className="flex min-h-touch items-center gap-3 px-3 py-2">
+            <IconoGiro giro={p.giro} />
+            <span className="flex-1 text-small">{p.texto}</span>
+            {p.giro !== 'llegada' && (
+              <span className="shrink-0 text-small text-muted">
+                {formatearDistancia(p.distanciaM)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 function ResultadoRuta({ estado }: { estado: EstadoRuta }) {
   if (estado.fase === 'inactivo')
     return <p className="text-muted">Elige un origen y un destino para ver la ruta.</p>
@@ -114,8 +181,8 @@ function ResultadoRuta({ estado }: { estado: EstadoRuta }) {
       </p>
     )
   return (
-    <div role="status" className="flex flex-col gap-1">
-      <p className="font-display text-title font-bold leading-tight">
+    <div className="flex flex-col gap-1">
+      <p role="status" className="font-display text-title font-bold leading-tight">
         {formatearDistancia(estado.ruta.distanciaM)} ·{' '}
         {formatearDuracion(estado.ruta.duracionS)} a pie
       </p>
@@ -123,6 +190,9 @@ function ResultadoRuta({ estado }: { estado: EstadoRuta }) {
         Tiempo aproximado a paso normal; no considera tráfico, pendientes ni puertas
         cerradas. La ruta sigue los caminos que OpenStreetMap tiene registrados.
       </p>
+      <div className="mt-2">
+        <Pasos pasos={estado.ruta.pasos} />
+      </div>
     </div>
   )
 }
@@ -220,6 +290,12 @@ export function PanelRuta(p: Props) {
                 ⇅ Invertir
               </Boton>
             </div>
+            {p.siguiendo && (
+              <p role="status" className="flex items-center gap-2 text-small">
+                <span aria-hidden="true" className="punto-usuario-mini" />
+                Siguiendo tu ubicación: si te sales del camino, la ruta se recalcula.
+              </p>
+            )}
             {p.mensajeUbicacion && (
               <p role="status" className="text-small text-muted">
                 {p.mensajeUbicacion}

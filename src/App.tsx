@@ -32,7 +32,7 @@ import { crearIndice, ocultarCategorias } from './lib/busqueda'
 import { APP_NAME, DISCLAIMER_TEXT } from './lib/config'
 import { busquedaCon, leerCampusDeUrl, leerLugarDeUrl } from './lib/enlaces'
 import { categoriaAqi, descripcionClima } from './lib/envivo'
-import { dentroDeLimites } from './lib/geo'
+import { dentroDeLimites, distanciaALinea } from './lib/geo'
 import {
   cargarLimite,
   cargarLugares,
@@ -49,7 +49,7 @@ import {
   tieneEnchufes,
   type FiltroServicios,
 } from './lib/servicios'
-import type { CampusId, Categoria, Lugar } from './lib/tipos'
+import type { CampusId, Categoria, LatLng, Lugar } from './lib/tipos'
 
 type Carga =
   | { campusId: CampusId; fase: 'listo'; lugares: Lugar[]; limite: LimiteGeoJSON }
@@ -72,6 +72,11 @@ const TEXTO_MAPA_OFFLINE: Record<EstadoMapaOffline, string> = {
 }
 
 const CLAVE_AVISO = 'rutapoli-aviso-visto'
+
+/** Al caminar una ruta: a cuántos metros de la línea se considera que te desviaste… */
+const DESVIO_M = 40
+/** …siempre que la lectura sea así de precisa (en interiores el GPS «brinca»). */
+const PRECISION_PARA_DESVIO_M = 30
 
 const PESTANAS = [
   { id: 'lugares', etiqueta: 'Lugares' },
@@ -127,7 +132,6 @@ export default function App() {
   })
   // Las paradas de trolebús y autobús se ocultan hasta que se piden (tapan las escuelas).
   const [verParadas, setVerParadas] = useState(false)
-  const ubic = useUbicacion()
   const enVivo = useEnVivo(campus.centro)
   const escritorio = useEsEscritorio()
   const angosta = useEsAngosta()
@@ -161,17 +165,33 @@ export default function App() {
   const [pestanaRuta, setPestanaRuta] = useState<PestanaRuta>('llegar')
   const [origen, setOrigen] = useState<Origen>(null)
   const [destino, setDestino] = useState<PuntoRuta | null>(null)
-  const origenCoords =
-    origen === 'ubicacion'
-      ? ubic.ubicacion
-        ? ([ubic.ubicacion.lat, ubic.ubicacion.lng] as const)
-        : null
-      : (origen?.coordenadas ?? null)
+  // Con una ruta desde «Mi ubicación», la ubicación se sigue mientras se camina.
+  const ubic = useUbicacion(origen === 'ubicacion' && destino !== null)
+  // Origen de esa ruta: la posición al pedirla. Se queda fija mientras se camina (si no,
+  // cada lectura pediría otra ruta al servidor) y solo cambia si la persona se desvía.
+  const [origenUbic, setOrigenUbic] = useState<LatLng | null>(null)
+  const origenCoords = origen === 'ubicacion' ? origenUbic : (origen?.coordenadas ?? null)
   const estadoRuta = useRuta(
     origenCoords ? [...origenCoords] : null,
     destino?.coordenadas ?? null,
   )
   const rutaCalculada = estadoRuta.fase === 'listo' ? estadoRuta.ruta : null
+
+  // Cada lectura nueva de la ubicación (patrón «ajustar estado al renderizar», sin efecto):
+  // fija el origen si aún no hay, o lo mueve si la persona se salió de la ruta.
+  const [ubicVista, setUbicVista] = useState(ubic.ubicacion)
+  if (ubic.ubicacion !== ubicVista) {
+    setUbicVista(ubic.ubicacion)
+    const u = ubic.ubicacion
+    if (origen === 'ubicacion' && u) {
+      const aqui: LatLng = [u.lat, u.lng]
+      const desviado =
+        rutaCalculada !== null &&
+        u.precisionM <= PRECISION_PARA_DESVIO_M &&
+        distanciaALinea(aqui, rutaCalculada.coordenadas) > DESVIO_M
+      if (origenUbic === null || u.centrar || desviado) setOrigenUbic(aqui)
+    }
+  }
   const [oLat, oLng] = origenCoords ?? [NaN, NaN]
   const [dLat, dLng] = destino?.coordenadas ?? [NaN, NaN]
   const rutaGeo = useMemo(
@@ -329,11 +349,13 @@ export default function App() {
 
   function usarMiUbicacion() {
     setOrigen('ubicacion')
+    setOrigenUbic(null) // la próxima lectura será el origen
     ubic.solicitar()
   }
 
   function quitarRuta() {
     setOrigen(null)
+    setOrigenUbic(null)
     setDestino(null)
   }
 
@@ -684,6 +706,7 @@ export default function App() {
             onDestino={setDestino}
             estado={estadoRuta}
             mensajeUbicacion={mensajeUbicacion}
+            siguiendo={ubic.siguiendo}
             onUsarUbicacion={usarMiUbicacion}
             onVerLugar={mostrarLugar}
           />

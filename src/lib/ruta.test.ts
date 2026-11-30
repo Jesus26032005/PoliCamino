@@ -6,8 +6,10 @@ import {
   leerRespuestaRuta,
   pedirRuta,
   rutaAGeoJSON,
+  textoPaso,
   urlRuta,
 } from './ruta'
+import conPasos from './fixtures/ruta-pasos.json'
 
 // Respuesta real (acortada) de routing.openstreetmap.de/routed-foot, ESCOM -> Biblioteca Nacional.
 const respuesta = {
@@ -120,5 +122,60 @@ describe('rutaAGeoJSON', () => {
     const g = rutaAGeoJSON(leerRespuestaRuta(respuesta), [19.5, -99.1], [19.6, -99.2])
     expect(g.features.map((f) => f.properties.rol)).toEqual(['ruta', 'origen', 'destino'])
     expect(g.features[1].geometry.coordinates).toEqual([-99.1, 19.5])
+  })
+})
+
+// Respuesta real (recortada a lo que se usa) de routed-foot con steps=true, ESCOM -> Biblioteca Nacional.
+describe('pasos de la ruta', () => {
+  it('la URL pide los pasos', () => {
+    expect(urlRuta([19.5, -99.1], [19.4, -99.2])).toContain('steps=true')
+  })
+  it('lee los pasos de una respuesta real, en orden y en español', () => {
+    const r = leerRespuestaRuta(conPasos)
+    expect(r.pasos.length).toBeGreaterThan(10)
+    expect(r.pasos[0]).toMatchObject({ giro: 'salida', texto: 'Empieza a caminar' })
+    expect(r.pasos.at(-1)).toMatchObject({
+      giro: 'llegada',
+      texto: 'Llegas a tu destino',
+    })
+    expect(r.pasos[1]).toMatchObject({ giro: 'derecha', texto: 'Gira a la derecha' })
+    expect(r.pasos.map((p) => p.texto)).toContain(
+      'Gira a la derecha en Avenida Luis Enrique Erro',
+    )
+    // La suma de los tramos es la distancia total de la ruta.
+    const suma = r.pasos.reduce((t, p) => t + p.distanciaM, 0)
+    expect(suma).toBeCloseTo(r.distanciaM, 0)
+  })
+  it('sin pasos (o rotos) la ruta sigue sirviendo', () => {
+    expect(leerRespuestaRuta(respuesta).pasos).toEqual([])
+    const rota = structuredClone(conPasos)
+    rota.routes[0].legs[0].steps[1] = { distance: 'x' } as never
+    expect(leerRespuestaRuta(rota).pasos.length).toBe(
+      conPasos.routes[0].legs[0].steps.length - 1,
+    )
+  })
+})
+
+describe('textoPaso', () => {
+  it('giros con y sin nombre de calle', () => {
+    expect(textoPaso('turn', 'left', '').texto).toBe('Gira a la izquierda')
+    expect(textoPaso('turn', 'slight right', 'Av. IPN').texto).toBe(
+      'Gira ligeramente a la derecha en Av. IPN',
+    )
+    expect(textoPaso('end of road', 'sharp left', '').giro).toBe('cerrada-izquierda')
+    expect(textoPaso('turn', 'uturn', '').texto).toBe('Da vuelta en U')
+  })
+  it('seguir, salir, llegar y glorietas', () => {
+    expect(textoPaso('new name', 'straight', 'Calle X').texto).toBe(
+      'Sigue derecho por Calle X',
+    )
+    expect(textoPaso('continue', undefined, '').texto).toBe('Sigue derecho')
+    expect(textoPaso('depart', undefined, 'Av. Wilfrido Massieu').texto).toBe(
+      'Sal por Av. Wilfrido Massieu',
+    )
+    expect(textoPaso('arrive', 'straight', '').giro).toBe('llegada')
+    expect(textoPaso('roundabout', 'right', '', 2).texto).toBe(
+      'En la glorieta, toma la salida 2',
+    )
   })
 })

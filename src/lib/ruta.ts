@@ -9,11 +9,105 @@ import type { LatLng } from './tipos'
 export const SERVIDOR_RUTAS = 'https://routing.openstreetmap.de/routed-foot'
 export const INTERVALO_MIN_MS = 1100
 
+/** Hacia dónde se gira en un paso (para el ícono). */
+export type Giro =
+  | 'salida'
+  | 'llegada'
+  | 'derecho'
+  | 'derecha'
+  | 'izquierda'
+  | 'ligera-derecha'
+  | 'ligera-izquierda'
+  | 'cerrada-derecha'
+  | 'cerrada-izquierda'
+  | 'vuelta-u'
+  | 'glorieta'
+
+/** Una indicación: qué hacer y cuánto caminar después. */
+export type Paso = { texto: string; giro: Giro; distanciaM: number }
+
 export type Ruta = {
   distanciaM: number
   duracionS: number
   /** Vértices [lng, lat] (orden GeoJSON). */
   coordenadas: [number, number][]
+  /** Indicaciones paso a paso (vacío si el servidor no las mandó). */
+  pasos: Paso[]
+}
+
+const GIRO_DE: Record<string, Giro> = {
+  uturn: 'vuelta-u',
+  'sharp right': 'cerrada-derecha',
+  right: 'derecha',
+  'slight right': 'ligera-derecha',
+  straight: 'derecho',
+  'slight left': 'ligera-izquierda',
+  left: 'izquierda',
+  'sharp left': 'cerrada-izquierda',
+}
+
+const VERBO_GIRO: Record<Giro, string> = {
+  salida: 'Empieza a caminar',
+  llegada: 'Llegas a tu destino',
+  derecho: 'Sigue derecho',
+  derecha: 'Gira a la derecha',
+  izquierda: 'Gira a la izquierda',
+  'ligera-derecha': 'Gira ligeramente a la derecha',
+  'ligera-izquierda': 'Gira ligeramente a la izquierda',
+  'cerrada-derecha': 'Gira bruscamente a la derecha',
+  'cerrada-izquierda': 'Gira bruscamente a la izquierda',
+  'vuelta-u': 'Da vuelta en U',
+  glorieta: 'En la glorieta',
+}
+
+/**
+ * Convierte una maniobra de OSRM en una indicación en español. En los campus casi
+ * todos los caminos van sin nombre en OSM: entonces la indicación va sin calle.
+ */
+export function textoPaso(
+  tipo: string,
+  modificador: string | undefined,
+  nombre: string,
+  salida?: number,
+): { texto: string; giro: Giro } {
+  const calle = nombre.trim()
+  if (tipo === 'depart')
+    return { giro: 'salida', texto: calle ? `Sal por ${calle}` : VERBO_GIRO.salida }
+  if (tipo === 'arrive') return { giro: 'llegada', texto: VERBO_GIRO.llegada }
+  if (tipo === 'roundabout' || tipo === 'rotary' || tipo === 'roundabout turn') {
+    const texto = salida
+      ? `En la glorieta, toma la salida ${salida}`
+      : 'Rodea la glorieta'
+    return { giro: 'glorieta', texto: calle ? `${texto} hacia ${calle}` : texto }
+  }
+  const giro = GIRO_DE[modificador ?? ''] ?? 'derecho'
+  // «new name» y «continue» sin giro: el camino cambia de nombre, se sigue igual.
+  if (giro === 'derecho')
+    return { giro, texto: calle ? `Sigue derecho por ${calle}` : VERBO_GIRO.derecho }
+  return { giro, texto: calle ? `${VERBO_GIRO[giro]} en ${calle}` : VERBO_GIRO[giro] }
+}
+
+/** Lee los pasos de la primera ruta; si vienen incompletos, se omiten sin fallar. */
+function leerPasos(ruta: { legs?: unknown }): Paso[] {
+  if (!Array.isArray(ruta.legs)) return []
+  const pasos: Paso[] = []
+  for (const tramo of ruta.legs as { steps?: unknown }[]) {
+    if (!Array.isArray(tramo?.steps)) continue
+    for (const st of tramo.steps as Record<string, unknown>[]) {
+      const m = st?.maneuver as Record<string, unknown> | undefined
+      if (typeof m?.type !== 'string' || typeof st.distance !== 'number') continue
+      const { texto, giro } = textoPaso(
+        m.type,
+        typeof m.modifier === 'string' ? m.modifier : undefined,
+        typeof st.name === 'string' ? st.name : '',
+        typeof m.exit === 'number' ? m.exit : undefined,
+      )
+      // Una maniobra sin distancia a caminar (que no sea la llegada) no ayuda.
+      if (st.distance < 1 && giro !== 'llegada') continue
+      pasos.push({ texto, giro, distanciaM: st.distance })
+    }
+  }
+  return pasos
 }
 
 export type CodigoErrorRuta = 'sin-ruta' | 'red' | 'servidor' | 'formato'
@@ -29,7 +123,7 @@ export class ErrorRuta extends Error {
 
 export function urlRuta(origen: LatLng, destino: LatLng): string {
   const par = ([lat, lng]: LatLng) => `${lng},${lat}`
-  return `${SERVIDOR_RUTAS}/route/v1/foot/${par(origen)};${par(destino)}?overview=full&geometries=geojson&steps=false`
+  return `${SERVIDOR_RUTAS}/route/v1/foot/${par(origen)};${par(destino)}?overview=full&geometries=geojson&steps=true`
 }
 
 /** Valida y extrae la primera ruta de una respuesta de OSRM. */
@@ -45,6 +139,7 @@ export function leerRespuestaRuta(json: unknown): Ruta {
     distance?: unknown
     duration?: unknown
     geometry?: { coordinates?: unknown }
+    legs?: unknown
   }
   const coords = ruta.geometry?.coordinates
   if (
@@ -61,6 +156,7 @@ export function leerRespuestaRuta(json: unknown): Ruta {
     distanciaM: ruta.distance,
     duracionS: ruta.duration,
     coordenadas: coords as [number, number][],
+    pasos: leerPasos(ruta),
   }
 }
 

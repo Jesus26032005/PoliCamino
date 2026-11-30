@@ -182,6 +182,7 @@
 
 /* Punto azul de "¿Dónde estoy?" */
 .punto-usuario {
+  position: relative; /* por encima de su círculo de precisión */
   width: 18px;
   height: 18px;
   border-radius: 999px;
@@ -200,4 +201,26 @@
 .maplibregl-ctrl button.control-3d[aria-pressed='true'] {
   background: var(--c-primary);
   color: var(--c-on-primary);
+}
+
+/* Círculo de precisión alrededor del punto de la persona (su tamaño lo pone Mapa.tsx). */
+.precision-usuario {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-user) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-user) 45%, transparent);
+  pointer-events: none;
+}
+
+/* Punto pequeño junto al aviso «Siguiendo tu ubicación». */
+.punto-usuario-mini {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--c-user);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-user) 30%, transparent);
 }
