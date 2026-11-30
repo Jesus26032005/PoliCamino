@@ -39,6 +39,49 @@ export function crearIndice(lugares: Lugar[]): IndiceBusqueda {
   })
 }
 
+/**
+ * Distancia de edición entre dos textos (inserción, borrado, cambio o dos letras
+ * volteadas: «cafetira», «escon», «bilbioteca»). Deja de contar al pasar de `tope`.
+ */
+export function distanciaEdicion(a: string, b: string, tope = 2): number {
+  if (Math.abs(a.length - b.length) > tope) return tope + 1
+  let antes2: number[] = []
+  let antes = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const fila = [i]
+    let minFila = i
+    for (let j = 1; j <= b.length; j++) {
+      const costo = a[i - 1] === b[j - 1] ? 0 : 1
+      let v = Math.min(antes[j] + 1, fila[j - 1] + 1, antes[j - 1] + costo)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        v = Math.min(v, antes2[j - 2] + 1)
+      fila.push(v)
+      minFila = Math.min(minFila, v)
+    }
+    if (minFila > tope) return tope + 1
+    antes2 = antes
+    antes = fila
+  }
+  return antes[b.length]
+}
+
+/** Errores que se perdonan según el largo de lo escrito (las siglas cortas, ninguno). */
+const toleranciaPara = (n: number) => (n < 4 ? 0 : n < 8 ? 1 : 2)
+
+/**
+ * ¿El token se parece al inicio de la palabra, con algún error? Compara contra el
+ * prefijo del mismo largo (y uno más o menos), para que «bibliotek» encuentre
+ * «biblioteca» y «escon» encuentre «escom».
+ */
+function pareceInicio(token: string, palabra: string, tol: number): boolean {
+  for (let d = -1; d <= 1; d++) {
+    const n = token.length + d
+    if (n < 1 || n > palabra.length) continue
+    if (distanciaEdicion(token, palabra.slice(0, n), tol) <= tol) return true
+  }
+  return false
+}
+
 /** Puntaje de un token contra una entrada; 0 = no coincide. */
 function puntuar(token: string, e: Entrada): number {
   let mejor = 0
@@ -50,7 +93,15 @@ function puntuar(token: string, e: Entrada): number {
   if (i >= 0) mejor = Math.max(mejor, i === 0 ? 70 : 60)
   else if (e.nombre.includes(token)) mejor = Math.max(mejor, 30)
   if (e.categoria.startsWith(token)) mejor = Math.max(mejor, 65)
-  return mejor
+  if (mejor) return mejor
+
+  // Sin coincidencia exacta: se perdonan errores de dedo, con menos puntaje.
+  const tol = toleranciaPara(token.length)
+  if (!tol) return 0
+  if (e.alias.some((a) => pareceInicio(token, a, tol))) return 45
+  if (e.palabras.some((p) => pareceInicio(token, p, tol))) return 35
+  if (pareceInicio(token, e.categoria, tol)) return 30
+  return 0
 }
 
 /**

@@ -81,6 +81,17 @@
   .panel[data-estado='max'] {
     top: 6.25rem;
   }
+  /* Mientras se arrastra, la hoja sigue al dedo sin animación. */
+  .panel[data-arrastrando] {
+    transition: none;
+  }
+  /* La zona de arrastre no desplaza la página ni activa «jalar para recargar». */
+  @media (max-width: 55.99rem) {
+    .arrastre {
+      touch-action: none;
+      user-select: none;
+    }
+  }
   /* Al mínimo solo se ven la manija y las pestañas (nada de contenido asomándose). */
   @media (max-width: 55.99rem) {
     .panel[data-estado='min'] #panel-contenido {

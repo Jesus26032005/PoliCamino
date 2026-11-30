@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import datos from '../data/zacatenco.lugares.json'
 import {
   buscar,
+  distanciaEdicion,
   crearIndice,
   filtrarPorCategorias,
   normalizar,
@@ -99,5 +100,32 @@ describe('paradas en la búsqueda', () => {
   })
   it('las paradas se siguen encontrando si se buscan', () => {
     expect(buscar(indice, 'parada').some(esParada)).toBe(true)
+  })
+})
+
+describe('errores de dedo', () => {
+  it('distanciaEdicion cuenta cambios, faltas y letras volteadas', () => {
+    expect(distanciaEdicion('escon', 'escom')).toBe(1)
+    expect(distanciaEdicion('cafeteira', 'cafeteria')).toBe(1)
+    expect(distanciaEdicion('cafetira', 'cafeteria')).toBe(2)
+    expect(distanciaEdicion('bilbioteca', 'biblioteca')).toBe(1)
+    expect(distanciaEdicion('abc', 'xyz', 2)).toBe(3)
+  })
+  it('encuentra ESCOM aunque se escriba mal', () => {
+    for (const q of ['escon', 'ecsom', 'escmo'])
+      expect(buscar(indice, q)[0]?.nombre, q).toBe('Escuela Superior de Cómputo')
+  })
+  it('encuentra bibliotecas y cafeterías con faltas', () => {
+    expect(buscar(indice, 'bilbioteca')[0]?.categoria).toBe('biblioteca')
+    expect(buscar(indice, 'cafetira')[0]?.categoria).toBe('cafeteria')
+    expect(buscar(indice, 'computacion')[0]?.nombre).toMatch(/Comput/)
+  })
+  it('lo escrito bien va antes que lo parecido', () => {
+    // «esime» existe tal cual: no debe ganarle algo que solo se le parece.
+    expect(buscar(indice, 'esime')[0]?.alias).toContain('ESIME')
+  })
+  it('las siglas cortas no se «corrigen» (cic no es cicl…)', () => {
+    expect(buscar(indice, 'xyz')).toEqual([])
+    expect(buscar(indice, 'cic')[0]?.alias).toContain('CIC')
   })
 })
